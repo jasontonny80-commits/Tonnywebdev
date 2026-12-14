@@ -39,7 +39,7 @@ body{background:radial-gradient(circle at 50% 30%,var(--bg2),var(--bg1) 70%);col
 /* css cube */
 .sc3{perspective:700px;display:flex;justify-content:center;align-items:center}
 .cube3d{--s:90px;width:var(--s);height:var(--s);position:relative;transform-style:preserve-3d;animation:spin 9s linear infinite}
-.cube3d .f{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;background:#06081a;border:1px solid var(--a);box-shadow:0 0 16px var(--ag)}
+.cube3d .f{backface-visibility:hidden;-webkit-backface-visibility:hidden;position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;background:#06081a;border:1px solid var(--a);box-shadow:0 0 16px var(--ag)}
 .cube3d .f i{border-radius:3px;display:block}
 @keyframes spin{from{transform:rotateX(-24deg) rotateY(0)}to{transform:rotateX(-24deg) rotateY(360deg)}}
 /* splash */
@@ -937,6 +937,181 @@ function tick(now){
   f=1.45*Math.min(W,H)*zm;
   drawBG();drawCube();drawParts(dt);
 }
+
+/* ===== hand-cube solver (layer by layer). Faces URFDLB, yellow up, green front ===== */
+var HF='URFDLB',HN=[[0,1,0],[1,0,0],[0,0,1],[0,-1,0],[-1,0,0],[0,0,-1]],
+HR=[[1,0,0],[0,0,-1],[1,0,0],[1,0,0],[0,0,1],[-1,0,0]],HD=[[0,0,1],[0,-1,0],[0,-1,0],[0,0,-1],[0,-1,0],[0,-1,0]],
+HC=[3,1,4,2,0,5],ST=[],SI={},MV={};
+HN.forEach(function(n,f){for(var i=0;i<9;i++){var p=[0,1,2].map(function(k){return n[k]+(i%3-1)*HR[f][k]+((i/3|0)-1)*HD[f][k]});SI[p+'|'+n]=ST.length;ST.push({p:p,n:n,f:f})}});
+function turnV(v,n){var d=v[0]*n[0]+v[1]*n[1]+v[2]*n[2];return [d*n[0]-(n[1]*v[2]-n[2]*v[1]),d*n[1]-(n[2]*v[0]-n[0]*v[2]),d*n[2]-(n[0]*v[1]-n[1]*v[0])].map(function(x){return x+0})}
+HN.forEach(function(n,f){var q=ST.map(function(s,i){return s.p[0]*n[0]+s.p[1]*n[1]+s.p[2]*n[2]===1?SI[turnV(s.p,n)+'|'+turnV(s.n,n)]:i});
+  var two=q.map(function(x){return q[x]});MV[HF[f]]=q;MV[HF[f]+'2']=two;MV[HF[f]+"'"]=two.map(function(x){return q[x]})});
+var PIECES={};ST.forEach(function(s,i){(PIECES[s.p]=PIECES[s.p]||[]).push(i)});
+PIECES=Object.keys(PIECES).map(function(k){var a=PIECES[k];if(a.length<2)return null;
+  a.sort(function(x,y){function r(i){var n=ST[i].n;return n[1]?0:n[2]?1:2}return r(x)-r(y)});
+  if(a.length===3){var u=ST[a[0]].n,v=ST[a[1]].n,w=ST[a[2]].n;
+    if(u[0]*(v[1]*w[2]-v[2]*w[1])-u[1]*(v[0]*w[2]-v[2]*w[0])+u[2]*(v[0]*w[1]-v[1]*w[0])<0)a=[a[0],a[2],a[1]]}
+  return a}).filter(Boolean);
+/* col[54] -> where each solved sticker currently is, or an error string */
+function locate(col){
+  for(var c=0;c<6;c++)if(col.filter(function(x){return x===c}).length!==9)return 'Each colour needs exactly 9 stickers.';
+  var at=[],used={},tw=0,fl=0,perm=[];
+  ST.forEach(function(s,i){if(i%9===4)at[i]=i});
+  for(var p=0;p<PIECES.length;p++){
+    var P=PIECES[p],n=P.length,hit=false;
+    for(var h=0;h<PIECES.length&&!hit;h++){var H=PIECES[h];if(H.length!==n||used[h])continue;
+      for(var s=0;s<n&&!hit;s++)if(P.every(function(i,j){return col[i]===HC[ST[H[(j+s)%n]].f]})){
+        hit=true;used[h]=1;perm[p]=h;P.forEach(function(i,j){at[H[(j+s)%n]]=i});
+        var k=(n-s)%n;if(n===3)tw+=k;else fl+=k}}
+    if(!hit)return 'One piece has an impossible or repeated colour mix. Check '+P.map(function(i){return HF[ST[i].f]+(i%9+1)}).join(' + ')+'.';
+  }
+  var par=0,seen={};perm.forEach(function(_,i){var len=0;while(!seen[i]){seen[i]=1;i=perm[i];len++}if(len)par+=len-1});
+  if(tw%3)return 'A corner is twisted. Recheck the corner colours.';
+  if(fl%2)return 'An edge is flipped. Recheck the edge colours.';
+  if(par%2)return 'Two pieces are swapped. Recheck your entry.';
+  return at;
+}
+function solveCube(col){
+  var at=locate(col);if(typeof at==='string')return {error:at};
+  var ids=[],ok=[],out=[];
+  function search(macros,max){
+    var path=[];
+    function done(s){for(var i=0;i<s.length;i++)if(!ok[i][s[i]])return false;return true}
+    function dfs(s,d,last){
+      if(!d)return done(s);
+      for(var m=0;m<macros.length;m++){var M=macros[m];if(M.k===last)continue;
+        var t=new Array(s.length);for(var i=0;i<s.length;i++){var x=s[i];for(var j=0;j<M.q.length;j++)x=M.q[j][x];t[i]=x}
+        path.push(M);if(dfs(t,d-1,M.k))return true;path.pop()}
+      return false;
+    }
+    var s=ids.map(function(i){return at[i]});
+    for(var d=0;d<=max;d++)if(dfs(s,d,null)){
+      var seq=[];path.forEach(function(M){seq=seq.concat(M.a)});
+      seq.forEach(function(t){for(var i=0;i<54;i++)if(at[i]!==undefined)at[i]=MV[t][at[i]]});return seq}
+    throw new Error('search');
+  }
+  function mac(str,k){var a=str.split(' ');return {a:a,q:a.map(function(t){return MV[t]}),k:k||str}}
+  function rot(str,n){return str.replace(/[FRBL]/g,function(c){return 'FRBL'[('FRBL'.indexOf(c)+n)%4]})}
+  var all=[];HF.split('').forEach(function(f){['',"'",'2'].forEach(function(m){all.push(mac(f+m,f))})});
+  var U=[mac('U','U'),mac("U'",'U'),mac('U2','U')],cor=U.slice(),mid=U.slice();
+  function four(alg){return U.concat([0,1,2,3].map(function(n){return mac(rot(alg,n))}))}
+  [0,1,2,3].forEach(function(n){
+    ["R U R'","R U' R'","R U2 R'","F' U F","F' U' F","F' U2 F"].forEach(function(a){cor.push(mac(rot(a,n)))});
+    ["U R U' R' U' F' U F","U' L' U L U F U' F'"].forEach(function(a){mid.push(mac(rot(a,n)))});
+  });
+  function piece(p,any){PIECES[p].forEach(function(i){if(any&&ST[i].n[1]!==1&&ST[i].f!==0)return;ids.push(i);var o={};
+    if(any)for(var k=0;k<9;k++)o[k]=1;else o[i]=1;ok.push(o)})}
+  function group(n,y){return PIECES.map(function(P,i){return P.length===n&&ST[P[0]].p[1]===y?i:-1}).filter(function(i){return i>=0})}
+  function stage(name,list){var seq=[];list.forEach(function(f){seq=seq.concat(f())});
+    var s=[];seq.forEach(function(t){var l=s[s.length-1];if(l&&l[0]===t[0]){var n=(val(l)+val(t))%4;s.pop();if(n)s.push(t[0]+['','','2',"'"][n])}else s.push(t)});
+    if(s.length)out.push({name:name,moves:s})}
+  function val(t){return t[1]==="'"?3:t[1]==='2'?2:1}
+  function each(g,m,max){return g.map(function(p){return function(){piece(p);return search(m,max)}})}
+  stage('White cross',each(group(2,-1),all,8));
+  stage('White corners',each(group(3,-1),cor,6));
+  stage('Middle layer',each(group(2,0),mid,6));
+  var ue=group(2,1),uc=group(3,1),base=ids.length;
+  function goal(e,c,eAny,cAny){ids.length=ok.length=base;e&&ue.forEach(function(p){piece(p,eAny)});c&&uc.forEach(function(p){piece(p,cAny)})}
+  stage('Yellow cross',[function(){goal(1,0,1);return search(four("F R U R' U' F'"),9)}]);
+  stage('Yellow face',[function(){goal(1,1,1,1);return search(four("R U R' U R U2 R'"),10)}]);
+  stage('Place corners',[function(){goal(0,1);uc.length;ue.forEach(function(p){piece(p,1)});return search(four("U R U' L' U R' U' L"),9)}]);
+  stage('Finish edges',[function(){goal(1,1);return search(four("R U' R U R U R U' R' U' R2"),9)}]);
+  return {stages:out};
+}
+/* ===== skins shop + my-cube solver UI ===== */
+var SKINS=[
+ {id:'classic',n:'Classic',price:0,d:'Tournament colours on black',cols:['#e8262f','#ff8a1f','#ffffff','#ffd500','#00a651','#0a63d8'],body:'#0b0b0d'},
+ {id:'candy',n:'Candy Shell',price:150,d:'Glossy pastels on white',cols:['#ff6b9a','#ffb26b','#fffdf7','#ffe66d','#6ee7b7','#7cc6fe'],body:'#f4e9f7'},
+ {id:'carbon',n:'Carbon Racer',price:300,d:'Deep tones, graphite frame',cols:['#c1121f','#e85d04','#cfd3d6','#f6c000','#2b9348','#1d4ed8'],body:'#2a2d31'},
+ {id:'lava',n:'Magma Core',price:500,d:'Molten stickers, glowing seams',cols:['#d00000','#ff6d00','#fff1d0','#ffba08','#8ac926','#7b2cbf'],body:'#3a0a00'},
+ {id:'gold',n:'Royal Gold',price:900,d:'Jewel tones in a gold frame',cols:['#9b111e','#c2571a','#f8f1dc','#f5c542','#046a38','#0f3d91'],body:'#a67c1e'},
+ {id:'holo',n:'Hologram',price:1500,d:'Shimmering light, the rare one',cols:['#ff4fd8','#ff9e4f','#e8ffff','#f9ff5c','#3dffb5','#4f8bff'],body:'#140a3a',holo:1}
+];
+SKINS.forEach(function(k){k.rgb=k.cols.map(hex);k.edge=rgba(hex(k.cols[k.id==='classic'?2:3]),.45)});
+SAVE.coins=SAVE.coins||0;SAVE.owned=SAVE.owned||{classic:1};SAVE.skin=SAVE.skin||'classic';
+function skin(){return SKINS.filter(function(k){return k.id===SAVE.skin})[0]||SKINS[0]}
+function earn(n){SAVE.coins+=n;save();return n}
+function cube3(k,size){var h='<div class="cube3d" style="--s:'+size+'px">',tf=['Y(0','Y(90','Y(180','Y(-90','X(90','X(-90'];
+  for(var q=0;q<6;q++){h+='<div class="f" style="background:'+k.body+';transform:rotate'+tf[q]+'deg) translateZ(calc(var(--s)/2))">';
+    for(var i=0;i<9;i++)h+='<i style="background:linear-gradient(135deg,#fff8,transparent 45%),'+k.cols[q]+'"></i>';h+='</div>'}
+  return h+'</div>'}
+var preview=null;
+function renderShop(){
+  var p=SKINS.filter(function(k){return k.id===(preview||SAVE.skin)})[0];
+  $('shop-body').innerHTML='<div class="plinth'+(p.holo?' holo':'')+'">'+cube3(p,104)+'</div><h3 class="sname">'+p.n+'</h3><p class="note">'+p.d+'</p><div class="shelf">'+SKINS.map(function(k){
+    var own=SAVE.owned[k.id],on=SAVE.skin===k.id;
+    return '<div class="ware'+(p===k?' sel':'')+(k.holo?' holo':'')+'" data-x="peek" data-id="'+k.id+'">'+cube3(k,46)+'<b>'+k.n+'</b><button class="btn'+(on?' on':'')+'" data-x="buy" data-id="'+k.id+'">'+(on?'Equipped':own?'Equip':'◉ '+k.price)+'</button></div>'}).join('')+
+   '</div><p class="note">Earn coins: lessons 50, puzzle stars 25 each, solves 30 / 100 / 200, daily +150. A solve where you used Undo or Solve pays nothing.</p>';
+}
+RENDER.shop=renderShop;
+/* my cube */
+var net=ST.map(function(s,i){return i%9===4?HC[s.f]:-1}),brush=3,plan=null,pos=0;
+var CN=['Red','Orange','White','Yellow','Green','Blue'];
+function renderMine(msg){
+  var c=SKINS[0].cols,at={0:[2,1],4:[1,2],2:[2,2],1:[3,2],5:[4,2],3:[2,3]};
+  $('mine-body').innerHTML='<p class="note">Hold yellow on top, green facing you. Pick a colour, then tap stickers. For side faces keep yellow up. For the top, tilt it toward you; for the bottom, tilt it up from below.</p><div class="net">'+
+   [0,1,2,3,4,5].map(function(f){return '<div class="nf" style="grid-column:'+at[f][0]+';grid-row:'+at[f][1]+'">'+[0,1,2,3,4,5,6,7,8].map(function(i){var n=f*9+i,v=net[n];return '<button aria-label="'+HF[f]+(i+1)+' '+(v<0?'empty':CN[v])+'" data-x="paint" data-i="'+n+'" style="background:'+(v<0?'#ffffff14':c[v])+'">'+(i===4?HF[f]:'')+'</button>'}).join('')+'</div>'}).join('')+
+   '</div><div class="pal">'+c.map(function(h,i){var left=9-net.filter(function(v){return v===i}).length;return '<button class="'+(brush===i?'sel':'')+'" data-x="brush" data-i="'+i+'" style="background:'+h+'" aria-label="'+CN[i]+'">'+left+'</button>'}).join('')+'</div><p class="note" role="alert" style="color:#ff8a8a">'+(msg||'')+'</p><div class="row"><button class="btn" data-x="wipe">Clear</button><button class="btn main" data-x="solveit">Solve my cube</button></div>';
+}
+RENDER.mine=function(){renderMine()};
+function launch(){
+  if(net.indexOf(-1)>=0)return renderMine('Fill every sticker first.');
+  var r;try{r=solveCube(net.slice())}catch(e){r={error:'No solution found. Recheck your entry.'}}
+  if(r.error)return renderMine(r.error);
+  if(!r.stages.length)return renderMine('This cube is already solved.');
+  plan=[];r.stages.forEach(function(s){s.moves.forEach(function(m){plan.push({m:m,s:s.name})})});pos=0;
+  mode='mine';N=3;resetCube();
+  cubies.forEach(function(cu){N6.forEach(function(n,q){if(cu.cols[q]<0)return;var k=SI[cu.P.map(function(v){return v/2})+'|'+n];cu.cols[q]=net[k]})});
+  setDock();updateTracker(false);go('play');Vm=mm3(rotM(0,0.5),rotM(1,-0.55));showStep();
+}
+function showStep(){
+  var d=plan[pos];
+  $('mstage').textContent=d?d.s:'Solved';
+  $('mmove').textContent=d?pretty(d.m):'✓';
+  var side={U:'top',R:'right',F:'front',D:'bottom',L:'left',B:'back'};
+  $('mhelp').textContent=d?'Turn the '+side[d.m[0]]+' face '+(d.m[1]==='2'?'twice':d.m[1]==="'"?'counter-clockwise':'clockwise')+', looking straight at it.':'Your cube is solved.';
+  $('mcount').textContent='Move '+Math.min(pos+1,plan.length)+' of '+plan.length;
+}
+function step(dir){
+  if(busy()||!plan)return;var d=plan[dir>0?pos:pos-1];if(!d)return;
+  parseAlg(d.m).forEach(function(m){if(dir<0)m.d=-m.d;m.fast=false;m.inv=true;enqueue(m)});pos+=dir;showStep();
+}
+document.addEventListener('click',function(e){
+  var t=e.target.closest('[data-x]');if(!t)return;
+  var x=t.getAttribute('data-x'),i=+t.getAttribute('data-i'),id=t.getAttribute('data-id');
+  if(x==='peek'){preview=id;renderShop()}
+  else if(x==='buy'){var k=SKINS.filter(function(s){return s.id===id})[0];preview=id;
+    if(!SAVE.owned[id]){if(SAVE.coins<k.price){toastShop('You need '+(k.price-SAVE.coins)+' more coins');renderShop();return}SAVE.coins-=k.price;SAVE.owned[id]=1}
+    SAVE.skin=id;save();renderShop();coinLabel()}
+  else if(x==='brush'){brush=i;renderMine()}
+  else if(x==='paint'){if(i%9!==4){net[i]=brush;var y=$('mine-body').scrollTop;renderMine();$('mine-body').scrollTop=y}}
+  else if(x==='wipe'){net=net.map(function(v,n){return n%9===4?v:-1});renderMine()}
+  else if(x==='solveit')launch();
+  else if(x==='next')step(1);
+  else if(x==='prev')step(-1);
+});
+function coinLabel(){$('coins').textContent='◉ '+SAVE.coins}
+function toastShop(t){coinLabel();$('coins').textContent=t;setTimeout(coinLabel,1800)}
+
+(function(){var s=document.createElement('style');s.textContent=".plinth{perspective:700px;height:190px;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse 45% 14% at 50% 90%,var(--a),transparent)}\n.sname{text-align:center;margin:6px 0 0;font-size:18px}.note{color:var(--mut);font-size:12px;text-align:center}\n.shelf{display:grid;grid-template-columns:1fr 1fr;gap:12px}\n.ware{perspective:500px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 8px 8px;border-radius:18px 18px 6px 6px;background:linear-gradient(#ffffff05,#ffffff14);border-bottom:4px solid var(--ag);cursor:pointer}\n.ware .cube3d{margin:12px 0 22px}.ware b{font-size:12px}.ware .btn{flex:none;width:100%}.ware.sel{border-bottom-color:var(--b)}\n.holo .cube3d{animation:spin 9s linear infinite,hue 4s linear infinite}@keyframes hue{50%{filter:hue-rotate(60deg) brightness(1.3)}}\n#coins{color:#ffd23f;font-weight:800;white-space:nowrap}\n.net{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-width:440px;margin:auto}\n.nf{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);aspect-ratio:1;gap:2px}.nf button{min-width:0;min-height:0;padding:0;border:0;border-radius:4px;color:#000;font:800 11px var(--mono)}\n.pal{display:flex;justify-content:center;gap:8px;margin-top:14px}.pal button{width:42px;height:42px;border-radius:50%;border:3px solid transparent;font-weight:800;color:#000}.pal .sel{border-color:var(--fg);box-shadow:0 0 14px var(--a)}\n#mmove{font-size:40px;text-align:center;display:block}\n@media (prefers-reduced-motion:reduce){.cube3d,.holo .cube3d{animation:none;transform:rotateX(-24deg) rotateY(-35deg)}}";document.head.appendChild(s)})();
+$('play').insertAdjacentHTML('beforebegin',"<section class=\"page\" id=\"shop\"><div class=\"bar\"><button class=\"ibtn\" data-act=\"go\" data-to=\"home\">\u2039</button><h2>CUBE SHOP</h2><span id=\"coins\"></span></div><div class=\"scroll\" id=\"shop-body\"></div></section><section class=\"page\" id=\"mine\"><div class=\"bar\"><button class=\"ibtn\" data-act=\"go\" data-to=\"home\">\u2039</button><h2>MY CUBE</h2><button class=\"ibtn ghost\">\u00b7</button></div><div class=\"scroll\" id=\"mine-body\"></div></section>");$('dock-lesson').insertAdjacentHTML('beforebegin',"<div class=\"dock\" id=\"dock-mine\"><div class=\"coach\"><h3 id=\"mstage\"></h3><b id=\"mmove\"></b><p id=\"mhelp\"></p><p id=\"mcount\"></p><div class=\"row\"><button class=\"btn\" data-x=\"prev\">Back</button><button class=\"btn main\" data-x=\"next\">Next move</button></div></div></div>");
+function skinned(fn){return function(a,b,c){var old=th,k=skin();th=Object.assign({},old,{cols:k.cols,rgb:k.rgb,body:k.body,edge:k.edge});
+  if(k.holo&&fn===baseDraw){var w=Math.sin(T*2)*55;th.rgb=k.rgb.map(function(r){return r.map(function(v,n){return clamp(Math.round(v+(n===1?-w:w)),0,255)})})}
+  try{fn(a,b,c)}finally{th=old}}}
+var baseDraw=drawCube;drawCube=skinned(baseDraw);makeCube=skinned(makeCube);
+var home0=renderHome;renderHome=RENDER.home=function(){home0();document.querySelector('#home-tiles .tiles').insertAdjacentHTML('afterbegin','<button class="tile" data-act="go" data-to="shop"><em>◉</em><b>SHOP</b><span>'+SAVE.coins+' coins</span></button><button class="tile" data-act="go" data-to="mine"><em>✋</em><b>MY CUBE</b><span>Solve the one in your hand</span></button>')};
+var dock0=setDock;setDock=function(){dock0();$('dock-mine').className='dock'+(mode==='mine'?' show':'');if(mode==='mine'){$('ptitle').textContent='MY CUBE';Array.prototype.forEach.call(document.querySelectorAll('.dock:not(#dock-mine)'),function(d){d.className='dock'})}};
+var save0=saveGame;saveGame=function(){if(mode!=='mine')save0()};
+var back0=backFromPlay;backFromPlay=function(){if(mode==='mine')go('mine');else back0()};
+var modal0=modalOpen;modalOpen=function(){return mode==='mine'||modal0()};
+var reset0=resetCube;resetCube=function(){reset0();SAVE.assisted=false};
+document.addEventListener('click',function(e){var t=e.target.closest('[data-act=undo],[data-act=solve]');if(t){SAVE.assisted=true;save()}},true);
+var win0=onWin;onWin=function(){var n=0;
+  if(!SAVE.assisted){if(mode==='puzzle')n=Math.max(0,levelStars(ref,moves)-(SAVE.stars[ref]||0))*25;
+    else n={2:30,3:100,4:200}[N]+(mode==='daily'&&SAVE.lastDaily!==dayNum()?150:0)}
+  if(n)earn(n);win0();if(n)toast('+'+n+' COINS')};
+var lesson0=lessonCheck;lessonCheck=function(){var had=SAVE.lessons[ref];lesson0();if(!had&&SAVE.lessons[ref]){earn(50);toast('+50 COINS')}};
+var shop0=RENDER.shop;RENDER.shop=function(){shop0();coinLabel()};
 
 /* ================= init ================= */
 build(3);buildTracker();applyTheme(SAVE.theme||0);resize();
