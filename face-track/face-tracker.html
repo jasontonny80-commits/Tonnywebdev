@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Face-Controlled Page</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #0b0f1a; color: #e8ecf5; min-height: 100vh; overflow: hidden; }
+  #stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+  #ball {
+    position: absolute; width: 80px; height: 80px; border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, #6ee7ff, #2563eb);
+    box-shadow: 0 0 40px #2563eb88; transform: translate(-50%, -50%);
+    transition: background 0.2s; will-change: left, top;
+  }
+  #ball.happy { background: radial-gradient(circle at 30% 30%, #86efac, #16a34a); box-shadow: 0 0 40px #16a34a88; }
+  #ball.surprised { background: radial-gradient(circle at 30% 30%, #fde68a, #d97706); box-shadow: 0 0 40px #d9770688; }
+  #hud {
+    position: absolute; top: 16px; left: 16px; background: #111827cc;
+    border: 1px solid #1f2937; border-radius: 12px; padding: 12px 16px;
+    font-size: 14px; line-height: 1.6; backdrop-filter: blur(8px);
+    z-index: 10; min-width: 220px;
+  }
+  #hud b { color: #6ee7ff; }
+  #video {
+    position: absolute; bottom: 16px; right: 16px; width: 180px;
+    border-radius: 12px; transform: scaleX(-1); opacity: 0.75;
+    border: 1px solid #1f2937; z-index: 10;
+  }
+  #status {
+    position: absolute; bottom: 16px; left: 16px; font-size: 13px;
+    color: #9ca3af; z-index: 10; max-width: 60vw; line-height: 1.4;
+    word-break: break-word;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="hud">
+    <div>X: <b id="xVal">–</b></div>
+    <div>Y: <b id="yVal">–</b></div>
+    <div>Mouth: <b id="mouthVal">–</b></div>
+    <div>Expression: <b id="exprVal">–</b></div>
+  </div>
+  <div id="ball"></div>
+  <video id="video" autoplay playsinline muted></video>
+  <div id="status">Starting…</div>
+</div>
+
+<script type="module">
+const video    = document.getElementById("video");
+const ball     = document.getElementById("ball");
+const xVal     = document.getElementById("xVal");
+const yVal     = document.getElementById("yVal");
+const mouthVal = document.getElementById("mouthVal");
+const exprVal  = document.getElementById("exprVal");
+const status   = document.getElementById("status");
+
+function setStatus(msg, color = "#9ca3af") {
+  status.textContent = msg;
+  status.style.color = color;
+}
+function fail(msg) {
+  setStatus("ERROR: " + msg, "#f87171");
+  console.error(msg);
+}
+window.addEventListener("error", e => fail(e.message));
+window.addEventListener("unhandledrejection", e => fail(e.reason?.message || String(e.reason)));
+
+// Build absolute URLs based on current page location
+const base = window.location.href.replace(/[^/]*$/, ""); // directory of this HTML
+const localLib   = base + "vision_bundle.mjs";
+const localModel = base + "face_landmarker.task";
+const localWasm  = base; // trailing slash required
+
+// 1. Camera
+try {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { width: 640, height: 480, facingMode: "user" }, audio: false,
+  });
+  video.srcObject = stream;
+  await video.play();
+  setStatus("Camera OK. Loading library…");
+} catch (e) {
+  fail("Camera: " + e.message);
+  throw e;
+}
+
+await new Promise(res => {
+  if (video.videoWidth > 0) return res();
+  video.onloadedmetadata = () => res();
+});
+
+// 2. Load library
+let FaceLandmarker, FilesetResolver;
+const libSources = [
+  localLib,
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs",
+  "https://unpkg.com/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs",
+];
+let lastErr;
+for (const src of libSources) {
+  try {
+    setStatus("Importing library: " + src.split("/").slice(-1)[0]);
+    const mod = await import(src);
+    FaceLandmarker = mod.FaceLandmarker;
+    FilesetResolver = mod.FilesetResolver;
+    if (FaceLandmarker) break;
+  } catch (e) { lastErr = e; console.warn("lib fail", src, e); }
+}
+if (!FaceLandmarker) {
+  fail("Library load failed: " + (lastErr?.message || "missing vision_bundle.mjs"));
+  throw lastErr;
+}
+
+// 3. Init — local wasm + model only
+let faceLandmarker;
+let initErr;
+try {
+  setStatus("Preparing wasm fileset…");
+  const fileset = await FilesetResolver.forVisionTasks(localWasm);
+
+  for (const delegate of ["GPU", "CPU"]) {
+    try {
+      setStatus(`Loading model (${delegate})…`);
+      faceLandmarker = await FaceLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: localModel, delegate },
+        outputFaceBlendshapes: true,
+        runningMode: "VIDEO",
+        numFaces: 1,
+      });
+      if (faceLandmarker) break;
+    } catch (e) { initErr = e; console.warn("init fail", delegate, e); }
+  }
+} catch (e) {
+  initErr = e;
+  console.warn("fileset fail", e);
+}
+
+if (!faceLandmarker) {
+  fail("Model init failed: " + (initErr?.message || "check local files"));
+  throw initErr;
+}
+setStatus("Model loaded. Move your head!", "#4ade80");
+
+// 4. Loop
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const mapRange = (v, a, b, c, d) => c + clamp((v - a) / (b - a), 0, 1) * (d - c);
+
+let smoothX = window.innerWidth / 2;
+let smoothY = window.innerHeight / 2;
+let lastVideoTime = -1;
+let warned = false;
+
+function loop() {
+  if (video.readyState >= 2 && video.videoWidth > 0) {
+    const now = performance.now();
+    if (video.currentTime !== lastVideoTime) {
+      lastVideoTime = video.currentTime;
+      try {
+        const results = faceLandmarker.detectForVideo(video, now);
+        if (results.faceLandmarks?.length > 0) {
+          const lm = results.faceLandmarks[0];
+          const nose = lm[1];
+
+          const targetX = mapRange(nose.x, 0.25, 0.75, 0, window.innerWidth);
+          const targetY = mapRange(nose.y, 0.25, 0.75, 0, window.innerHeight);
+
+          smoothX += (targetX - smoothX) * 0.25;
+          smoothY += (targetY - smoothY) * 0.25;
+          ball.style.left = smoothX + "px";
+          ball.style.top  = smoothY + "px";
+
+          xVal.textContent = nose.x.toFixed(2);
+          yVal.textContent = nose.y.toFixed(2);
+
+          const upper = lm[13], lower = lm[14];
+          const mouthOpen = Math.hypot(upper.x - lower.x, upper.y - lower.y);
+          mouthVal.textContent = mouthOpen.toFixed(3);
+
+          const bs = results.faceBlendshapes?.[0]?.categories ?? [];
+          const get = n => bs.find(c => c.categoryName === n)?.score ?? 0;
+
+          let expr = "neutral";
+          if (get("mouthSmileLeft") > 0.4 || get("mouthSmileRight") > 0.4) expr = "happy";
+          else if (mouthOpen > 0.045) expr = "surprised";
+
+          exprVal.textContent = expr;
+          ball.classList.toggle("happy", expr === "happy");
+          ball.classList.toggle("surprised", expr === "surprised");
+
+          setStatus("Tracking ✓", "#4ade80");
+        } else {
+          setStatus("No face detected — move closer / better light", "#fbbf24");
+        }
+      } catch (e) {
+        if (!warned) {
+          warned = true;
+          console.warn("detect error:", e);
+          setStatus("Detect error: " + e.message, "#f87171");
+        }
+      }
+    }
+  }
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
