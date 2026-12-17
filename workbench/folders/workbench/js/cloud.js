@@ -75,10 +75,40 @@ export async function sendCode(addr) {
   addr = addr.trim();
   if (!/^\S+@\S+\.\S+$/.test(addr)) throw new Error('Enter a valid email address.');
   const { error } = await need().auth.signInWithOtp({ email: addr, options: { emailRedirectTo: location.origin + location.pathname } });
+  if (error && /rate limit/i.test(error.message)) throw new Error('Too many emails sent. Wait a while, or sign in with a username and password.');
   fail(error);
 }
 export async function verifyCode(addr, token) {
   const { error } = await need().auth.verifyOtp({ email: addr.trim(), token: token.trim(), type: 'email' });
+  fail(error);
+}
+
+// ---------- sign-in (username + password; no email is sent) ----------
+// Supabase needs an email per account, so the username is turned into a private placeholder address.
+const asEmail = name => `${name}@workbench-users.app`;
+function checkCreds(name, pw) {
+  name = name.trim().toLowerCase();
+  if (!USERNAME_RE.test(name)) throw new Error('Username: 3 to 20 letters, numbers or underscores.');
+  if (pw.length < 6) throw new Error('Password must be at least 6 characters.');
+  return name;
+}
+export async function signUpName(name, pw) {
+  name = checkCreds(name, pw);
+  const s = need();
+  const { data: taken, error: e0 } = await s.from('profiles').select('id').eq('username', name).maybeSingle();
+  fail(e0);
+  if (taken) throw new Error('That username is taken.');
+  const { data, error } = await s.auth.signUp({ email: asEmail(name), password: pw });
+  fail(error);
+  if (!data.session) throw new Error('Account created, but Supabase still wants email confirmation. Turn off "Confirm email" in Authentication > Sign In / Providers > Email.');
+  const { error: e2 } = await s.from('profiles').insert({ id: data.user.id, username: name });
+  if (e2?.code === '23505') throw new Error('That username is taken.');
+  fail(e2);
+}
+export async function signInName(name, pw) {
+  name = name.trim().toLowerCase();
+  const { error } = await need().auth.signInWithPassword({ email: asEmail(name), password: pw });
+  if (error && /invalid login/i.test(error.message)) throw new Error('Wrong username or password.');
   fail(error);
 }
 export async function signOut() { await need().auth.signOut(); }
