@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WebGL Workbench — Solder Your Own Circuit</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#f3f3f3">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="A 3D electronics workbench simulator. Place batteries, switches, bulbs, motors and other parts on a wooden table, wire them into circuits, program an Arduino-style board and test them with a multimeter. A virtual breadboard-style circuit building game.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="stage">
+<header id="topbar">
+  <div class="appname">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#0f6cbd"/><path d="M13.2 3.8 6.8 13h4.6l-.8 7.2 6.6-9.4h-4.6z" fill="#fff"/></svg>
+    <span>Electrical Workbench</span>
+  </div>
+  <nav id="cmds" aria-label="Commands">
+    <button class="cmd" id="homeBtn" title="Home — projects and saved builds"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg><span>Home</span></button>
+    <button class="cmd" id="saveBtn" title="Save this build"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/></svg><span>Save</span></button>
+    <i class="sep"></i>
+    <button class="cmd" id="toggle" aria-pressed="false" title="Parts tray"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 13.5h18"/><path d="M10.5 12v3h3v-3"/></svg><span>Parts</span></button>
+    <button class="cmd" id="meterBtn" title="Multimeter"><svg viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><rect x="8" y="5.5" width="8" height="4" rx="1"/><circle cx="12" cy="15" r="3.2"/><path d="M12 15l1.6-1.6"/></svg><span>Multimeter</span></button>
+    <button class="cmd" id="codeBtn" title="Arduino code"><svg viewBox="0 0 24 24"><path d="m8 8-4 4 4 4"/><path d="m16 8 4 4-4 4"/><path d="m13.5 5-3 14"/></svg><span>Code</span></button>
+    <i class="sep"></i>
+    <button class="cmd" id="viewBtn" title="View project"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>View project</span></button>
+    <button class="cmd" id="rotBtn" title="Rotate the screen" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3"/><path d="m4 5 3 3-3 3"/><rect x="8" y="9" width="12" height="9" rx="2"/></svg><span>Portrait</span></button>
+    <button class="cmd stop hidden" id="done" title="Put the tool down"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m9 9 6 6m0-6-6 6"/></svg><span class="keep"></span></button>
+  <button id="barToggle" type="button" aria-expanded="true" aria-controls="cmds" title="Hide top bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+  </nav>
+</header>
+
+<div id="meter" class="hidden">
+  <button id="closeMeter" aria-label="Close multimeter">✕</button>
+  <div class="faceplate">
+    <div class="lcd-frame">
+      <div class="lcd-header"><span class="brand">UNI-T</span><span class="ncv">NCV</span><span class="model">UT33D+</span></div>
+      <div class="lcd-screen" id="lcdScreen">
+        <div class="lcd-top-row"><span id="lcdFlag"></span><span id="lcdUnit"></span></div>
+        <div class="lcd-main-row">
+          <div class="lcd-left-indicators"><span id="lcdMode"></span></div>
+          <div class="lcd-digits" id="lcd"></div>
+        </div>
+        <div class="lcd-bar-graph">
+          <div class="bar-seg tiny"></div><div class="bar-seg small"></div><div class="bar-seg"></div><div class="bar-seg"></div><div class="bar-seg"></div><div class="bar-seg small"></div><div class="bar-seg tiny"></div>
+        </div>
+      </div>
+    </div>
+    <div class="controls-row">
+      <div class="btn-col"><span class="btn-label">HOLD/SELECT</span><button class="btn-yellow" id="holdBtn" aria-label="Hold reading"></button></div>
+      <div class="btn-col"><span class="btn-label">PROBES</span><button class="btn-red" id="probe" aria-label="Connect probes"></button></div>
+      <div class="btn-blue-wrap"><span class="sun-icon">☀</span><button class="btn-blue" id="lightBtn" aria-label="Backlight"></button></div>
+    </div>
+    <div class="dial-section" id="dial">
+      <div class="dial-knob" id="knob"><div class="dial-pointer" id="needle"></div><div class="dial-center-cap"></div></div>
+    </div>
+    <div class="jacks-section">
+      <div class="jack-col"><span class="jack-title">10A MAX</span><div class="jack-hole"></div><span class="warn-triangle">▲</span><span class="jack-subtext">FUSED<br>250V Max<br>10 sec Max</span></div>
+      <div class="jack-col"><span class="jack-title com">COM</span><button class="jack-hole" data-jack="black" aria-label="COM jack (black probe)"></button><span class="jack-subtext" style="visibility:hidden;">.</span></div>
+      <div class="jack-col"><span class="jack-title">VΩmA</span><button class="jack-hole" data-jack="red" aria-label="VΩmA jack (red probe)"></button><span class="warn-triangle">▲</span><span class="jack-subtext">FUSED<br>250mA Max<br>CAT II 600V</span></div>
+    </div>
+  </div>
+</div>
+
+<div id="editor" class="hidden">
+  <div class="ed-head"><b>sketch.ino</b><span id="msg"></span><button id="upload">⬆ Upload</button></div>
+  <textarea id="code" spellcheck="false" autocapitalize="off" autocorrect="off">void setup() {
+  pinMode(13, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(13, HIGH);
+  delay(500);
+  digitalWrite(13, LOW);
+  delay(500);
+}</textarea>
+  <div class="ed-sub">Serial monitor</div>
+  <pre id="serial"></pre>
+</div>
+
+<div id="splash"><div class="stage"></div>Electrical Workbench<span></span></div>
+<div id="home" class="hidden"></div>
+<details id="guide" class="hidden" open></details>
+
+<div id="joy"><div id="joyKnob"></div></div>
+
+<aside id="tray" aria-label="Parts tray" aria-hidden="true">
+  <div class="tray-head">
+    <div><b>Parts tray</b><small>Pick a part, then tap the board.</small></div>
+    <button class="icon-btn" id="trayClose" aria-label="Close parts tray"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div id="ui">
+    <button data-part="battery">🔋 Battery (9V)</button>
+    <button data-part="led">💡 LED (red)</button>
+    <button data-part="switch">🎚️ 1-gang 1-way switch</button>
+    <button data-part="resistor">▭ Resistor (220Ω)</button>
+    <button data-part="switch2">🔀 1-gang 2-way switch</button>
+    <button data-part="inter">✖️ Intermediate switch</button>
+    <button data-part="motor">⚙️ Motor</button>
+    <button data-part="diode">▶| Diode</button>
+    <button data-part="cap">🛢️ Capacitor (4700µF)</button>
+    <button data-part="node">🔘 Add node</button>
+    <button data-part="dcbulb">💡 DC bulb (9V)</button>
+    <button data-part="acbulb">💡 AC bulb (230V)</button>
+    <button data-part="inverter">🔁 Inverter (9V DC → 230V AC)</button>
+    <label>Battery volts (new) <select id="volt"><option>1.5</option><option>3</option><option>6</option><option selected>9</option><option>12</option></select></label>
+    <label>Resistor Ω (new) <select id="ohm"><option>100</option><option selected>220</option><option>470</option><option>1000</option><option>10000</option></select></label>
+    <div id="colors">Colour for new LEDs and bulbs<br></div>
+    <button data-part="arduino">🟦 Arduino board</button>
+    <button data-part="pot">🎛️ Potentiometer (10k)</button>
+    <button data-part="npn">🔺 NPN transistor</button>
+    <button data-part="buzzer">🔔 Buzzer</button>
+    <button data-part="ldr">🌞 Light sensor</button>
+    <button data-part="solar">☀️ Solar module</button>
+    <button data-part="cc">🎛️ Charge controller</button>
+    <button data-part="sla">🔋 12V battery</button>
+    <button data-part="cu">🏠 Consumer unit</button>
+    <button data-part="jbox">📦 Joint box</button>
+    <button data-part="socket">🔌 13A socket</button>
+    <button data-part="button">⏺️ Push button</button>
+    <button data-part="wire">〰️ Wire</button>
+    <hr>
+    <button id="solderBtn">🔥 Soldering Iron</button>
+    <button id="clearBtn">🗑️ Clear Board</button>
+  </div>
+</aside>
+
+<div id="status">Open the parts tray and pick a part. Tap a switch to flip it.</div>
+<div id="log" class="hidden"></div>
+  </div>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

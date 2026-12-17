@@ -1,0 +1,90 @@
+// Entry point: wires everything together and runs the render loop.
+import * as THREE from 'three';
+import './uiScale.js';
+import { camera, controls, renderer, scene } from './core.js';
+import { home, model } from './home.js';
+import { moveJoy } from './joystick.js';
+import { updateMeter } from './meter.js';
+import { simulate } from './simulation.js';
+import { state } from './state.js';
+import { $, log } from './ui.js';
+import './table.js';
+import './workbench.js';
+import './arduino.js';
+import './toolbox.js';
+import './meterUI.js';
+import './view.js';
+import './barToggle.js';
+import './interaction.js';
+import './projects.js';
+
+// ==================== Resize & animate ====================
+function size() {
+  const rot = document.body.classList.contains('rotated');
+  const w = rot ? innerHeight : innerWidth;
+  const h = rot ? innerWidth  : innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(w, h, true);   // sets canvas.width/height + style.width/height
+}
+addEventListener('resize', size);
+addEventListener('orientationchange', () => setTimeout(size, 60));
+window.visualViewport?.addEventListener('resize', size);
+size();
+
+// ==================== Screen orientation policy ====================
+// Home and all hub pages use portrait. Opening a wiring board switches to landscape.
+async function applyOrientation(landscape) {
+  const btn = $('rotBtn');
+  btn.setAttribute('aria-pressed', String(landscape));
+  btn.classList.toggle('on', landscape);
+  btn.querySelector('span').textContent = landscape ? 'Landscape' : 'Portrait';
+
+  try {
+    if (screen.orientation?.lock) {
+      if (landscape) await screen.orientation.lock('landscape');
+      else await screen.orientation.lock('portrait');
+      document.body.classList.remove('rotated');
+    } else {
+      throw new Error('Orientation lock unavailable');
+    }
+  } catch {
+    // CSS rotation fallback for browsers that do not permit orientation locking.
+    const shouldRotate = landscape && innerHeight > innerWidth;
+    document.body.classList.toggle('rotated', shouldRotate);
+    if (!landscape && screen.orientation?.unlock) {
+      try { screen.orientation.unlock(); } catch {}
+    }
+  }
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    size();
+    document.dispatchEvent(new Event('rotated-change'));
+  }));
+}
+window.WBSetOrientation = applyOrientation;
+$('rotBtn').onclick = () => applyOrientation(!$('rotBtn').classList.contains('on'));
+// Always start in portrait, including when a previous session left the device in landscape.
+applyOrientation(false);
+
+let toast;
+new MutationObserver(() => {
+  $('status').classList.add('show'); clearTimeout(toast);
+  toast = setTimeout(() => $('status').classList.remove('show'), 3500);
+}).observe($('status'), { childList: true, characterData: true, subtree: true });
+
+model($('splash').querySelector('.stage'));   // the rotating 3D table lives on the loader only
+home();
+setTimeout(() => $('splash').remove(), 1800);
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+
+// ==================== Render loop ====================
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  moveJoy(dt);
+  controls.update();
+  simulate(dt);
+  updateMeter();
+  renderer.render(scene, camera);
+});
