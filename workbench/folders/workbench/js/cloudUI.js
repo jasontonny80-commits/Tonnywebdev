@@ -2,7 +2,7 @@
 // All text from other users goes in with textContent, never innerHTML.
 import {
   addShare, cloudConfigured, cloudState, cloudUser, deleteBuild, fetchBuild, listCommunity, listCommunityMessages, postCommunityMessage, deleteCommunityMessage, listMine, listSent, listShared,
-  listShares, removeShare, reportBuild, saveUsername, sendCode, setVisibility, signOut, uploadBuild, verifyCode,
+  listShares, removeShare, reportBuild, saveUsername, sendCode, setVisibility, signInName, signOut, signUpName, uploadBuild, verifyCode,
 } from './cloud.js';
 import { newId, readSaves, writeSaves } from './projects.js';
 import { el } from './ui.js';
@@ -47,20 +47,32 @@ export function accountBar(parent, rerender) {
     btn('Sign out', row, () => signOut());
     return;
   }
-  const askEmail = () => {                                 // signed out: step 1
+  const askName = (creating = false) => {               // signed out: username + password
+    row.replaceChildren(); say(msg, '');
+    note(creating ? 'Create an account: pick a username and a password.' : 'Sign in with your username and password.');
+    const name = field(row, 'text', 'username', { maxLength: 20, autocomplete: 'username' });
+    const pw = field(row, 'password', 'password', { autocomplete: creating ? 'new-password' : 'current-password' });
+    const go = btn(creating ? 'Create account' : 'Sign in', row, () => run(go, msg, async () => {
+      if (creating) await signUpName(name.value, pw.value); else await signInName(name.value, pw.value);
+    }), 'home-btn small');
+    btn(creating ? 'I already have an account' : 'Create an account', row, () => askName(!creating));
+    btn('Use an email link instead', row, askEmail);
+  };
+  const askEmail = () => {                                 // alternative: email link or code
     row.replaceChildren(); say(msg, '');
     note('Sign in to back up and share your builds.');
     const mail = field(row, 'email', 'you@example.com', { inputMode: 'email' });
     const go = btn('Email me a link', row, () => run(go, msg, async () => { await sendCode(mail.value); askCode(mail.value); }), 'home-btn small');
+    btn('Use username and password', row, () => askName(false));
   };
-  const askCode = addr => {                                // step 2
+  const askCode = addr => {
     row.replaceChildren();
     note(`We emailed ${addr}. Tap the link in it, or type the code if the email shows one.`);
     const code = field(row, 'text', 'code', { inputMode: 'numeric', maxLength: 10 });
     const go = btn('Verify', row, () => run(go, msg, async () => { await verifyCode(addr, code.value); }), 'home-btn small');
     btn('Use another email', row, askEmail);
   };
-  askEmail();
+  askName(false);
 }
 
 // ---------- cloud actions under each local save ----------
