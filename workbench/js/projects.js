@@ -46,8 +46,10 @@ export function restore(data) {
     if (p.ohm) $('ohm').value = p.ohm;
     placeComponent(p.t, new THREE.Vector3(p.x, 0, p.z));
     const c = state.placed.at(-1);
-    (c.dome || c.group.getObjectByProperty('isMesh', true))?.material.color.setHex(p.color);
-    c.light?.color.setHex(p.color);
+    // Some parts use several materials or one without a colour: skip those instead of failing the whole build.
+    const mesh = c.dome || c.group.getObjectByProperty('isMesh', true);
+    const mat = Array.isArray(mesh?.material) ? mesh.material[0] : mesh?.material;
+    if (Number.isFinite(p.color)) { mat?.color?.setHex(p.color); c.light?.color?.setHex(p.color); }
     if (p.sun !== undefined) c.sun = p.sun;
     if (p.sw) { c.sw = p.sw; leversUpdate(c); }
     if (p.turn !== undefined && c.type === 'pot') { c.turn = p.turn; c.pivot.rotation.y = (0.5 - p.turn) * 4.7; }
