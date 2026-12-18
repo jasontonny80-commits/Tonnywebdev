@@ -130,7 +130,7 @@ const close = () => { $('home').classList.add('hidden'); document.querySelector(
 
 function openData(data) {
   try { restore(data); guide(null); close(); }
-  catch (e) { console.error(e); throw new Error('Could not open this build.'); }
+  catch (e) { console.error(e); throw new Error('Could not open this build (' + (e?.message || e) + ').'); }
 }
 function orientationButton(parent) {
   const b = make('button', 'home-orientation', $('rotBtn').classList.contains('on') ? '↔ Landscape' : '↕ Portrait', parent);
