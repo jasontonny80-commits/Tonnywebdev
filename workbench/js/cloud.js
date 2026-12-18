@@ -169,7 +169,7 @@ export async function listMine() {
 // ---------- shared with me and community ----------
 export async function listShared() {
   const { data, error } = await need().from('build_shares')
-    .select('created_at, builds(id,name,profiles(username))').eq('user_id', userId).order('created_at', { ascending: false });
+    .select('created_at, builds(id,name,profiles!builds_owner_fkey(username))').eq('user_id', userId).order('created_at', { ascending: false });
   fail(error);
   return data.filter(r => r.builds).map(r => ({ id: r.builds.id, name: r.builds.name, author: r.builds.profiles?.username || '?' }));
 }
@@ -188,13 +188,13 @@ export async function listSent() {
 export async function listCommunity(page) {
   const from = page * PAGE;
   const { data, error } = await need().from('builds')
-    .select('id,name,owner,profiles(username)').eq('visibility', 'public').eq('hidden', false)
+    .select('id,name,owner,profiles!builds_owner_fkey(username)').eq('visibility', 'public').eq('hidden', false)
     .order('published_at', { ascending: false }).range(from, from + PAGE);   // one extra row tells us whether another page exists
   fail(error);
   return { items: data.slice(0, PAGE).map(b => ({ id: b.id, name: b.name, author: b.profiles?.username || '?', mine: b.owner === userId })), more: data.length > PAGE };
 }
 export async function fetchBuild(id) {
-  const { data, error } = await need().from('builds').select('name,data,profiles(username)').eq('id', id).single();
+  const { data, error } = await need().from('builds').select('name,data,profiles!builds_owner_fkey(username)').eq('id', id).single();
   fail(error);
   if (!validBuild(data.data)) throw new Error('This build looks damaged.');
   return { name: data.name, data: data.data, author: data.profiles?.username };
