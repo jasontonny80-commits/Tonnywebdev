@@ -1,6 +1,6 @@
 // Service worker: lets the app install (PWA) and open offline.
 // Bump VERSION whenever you publish new files so phones drop the old cache.
-const VERSION = 'wb-v3';
+const VERSION = 'wb-v4';
 const SHELL = [
   'bench.jpg',
   'icon-192.png',
