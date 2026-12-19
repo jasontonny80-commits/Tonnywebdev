@@ -738,7 +738,8 @@ body.rotated #tutorial { position: absolute; }
 #home div.post { display: block; margin: 0 0 12px; padding: 12px 12px 10px; border: 1px solid #1d3a6b; border-radius: 14px; background: linear-gradient(160deg, #0e2142, #0b1428); }
 #home div.post > div.save-row { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 #home div.post-caption { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #1f2a3d; font-size: 12px; color: #94a3b8; }
-#home .post-by { color: #7dd3fc; font-weight: 600; }
+#home .post-name { color: #f8fafc; font-weight: 700; }
+#home .post-by { color: #7dd3fc; font-weight: 700; }
 #home .post-views { margin-left: auto; }
 #home .post-like { flex: none; margin: 0; padding: 5px 12px; border-radius: 999px; border: 1px solid #334155; background: #0b1428; box-shadow: none; color: #cbd5e1; font-size: 13px; font-weight: 600; cursor: pointer; }
 #home .post-like.on { color: #fb7185; border-color: #9f1239; background: #2a0f1c; }

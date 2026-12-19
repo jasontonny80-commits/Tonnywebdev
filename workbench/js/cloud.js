@@ -128,7 +128,7 @@ export async function saveUsername(name, quiet = false) {
   if (!quiet) emit();
 }
 
-// Name and level are private to the owner. The plan is set by the server, never by the app.
+// Name is shared on community posts; level stays private. The plan is set by the server.
 export async function saveDetails({ name, level }) {
   name = String(name || '').trim().slice(0, 60);
   if (!LEVELS.some(([v]) => v === level)) throw new Error('Pick a level.');
@@ -138,6 +138,8 @@ export async function saveDetails({ name, level }) {
     ? await need().from('profile_details').update({ full_name: name, level }).eq('id', userId)
     : await need().from('profile_details').insert(row);
   fail(error);
+  const { error: publicNameError } = await need().from('community_names').upsert({ id: userId, full_name: name });
+  fail(publicNameError);
   details = { ...(details || { plan: 'free' }), full_name: name, level };
   emit();
 }
@@ -298,8 +300,11 @@ export async function recordViews(kind, ids) {
   try { seen = JSON.parse(localStorage.getItem(key) || '[]'); } catch { /* ignore */ }
   const fresh = ids.map(String).filter(id => !seen.includes(id));
   if (!fresh.length) return;
-  try { localStorage.setItem(key, JSON.stringify(seen.concat(fresh).slice(-500))); } catch { /* ignore */ }
-  try { await sb.rpc('bump_views', { kind, ids: fresh }); } catch { /* counting is best effort */ }
+  try {
+    const { error } = await sb.rpc('bump_views', { kind, ids: fresh });
+    if (error) { console.warn('Could not record post views:', error.message); return; }
+    try { localStorage.setItem(key, JSON.stringify(seen.concat(fresh).slice(-500))); } catch { /* ignore */ }
+  } catch (e) { console.warn('Could not record post views:', e); }
 }
 // Tries the richest select first and falls back to simpler ones, so the app keeps working before each SQL file is run.
 async function firstWorking(run, selects) {
@@ -308,6 +313,17 @@ async function firstWorking(run, selects) {
   return last;
 }
 const likeCount = row => Array.isArray(row.likes) ? (row.likes[0]?.count ?? 0) : null;   // null: likes are not set up yet
+async function communityNames(ids) {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return new Map();
+  const { data, error } = await need().from('community_names').select('id,full_name').in('id', unique);
+  if (error?.code === '42P01' || error?.code === 'PGRST205') {
+    console.warn('Community names are not set up yet. Run supabase/profile_details.sql.');
+    return new Map();
+  }
+  fail(error);
+  return new Map((data || []).map(row => [row.id, row.full_name]));
+}
 
 export async function listCommunity(page) {
   const from = page * PAGE;
@@ -321,10 +337,12 @@ export async function listCommunity(page) {
   ]);
   fail(error);
   const rows = data.slice(0, PAGE), liked = await likedIds('build', rows.map(b => b.id)).catch(() => new Set());
+  const names = await communityNames(rows.map(b => b.owner));
   return { items: rows.map(b => ({
     id: b.id, name: b.name, author: b.profiles?.username || '?', mine: b.owner === userId,
+    authorName: names.get(b.owner) || '',
     avatar: avatarUrl(b.owner, b.profiles?.avatar_at), image: buildImageUrl(b.owner, b.id, b.image_at),
-    date: b.published_at, views: b.views ?? null, likes: likeCount(b), liked: liked.has(b.id),
+    date: b.published_at, views: b.views ?? 0, likes: likeCount(b) ?? 0, liked: liked.has(b.id),
   })), more: data.length > PAGE };
 }
 export async function listCommunityMessages(page = 0) {
@@ -339,10 +357,12 @@ export async function listCommunityMessages(page = 0) {
   ]);
   fail(error);
   const rows = data.slice(0, PAGE), liked = await likedIds('message', rows.map(m => m.id)).catch(() => new Set());
+  const names = await communityNames(rows.map(m => m.owner));
   return { items: rows.map(m => ({
     id: m.id, message: m.message, date: m.created_at, author: m.profiles?.username || '?', mine: m.owner === userId,
+    authorName: names.get(m.owner) || '',
     avatar: avatarUrl(m.owner, m.profiles?.avatar_at),
-    views: m.views ?? null, likes: likeCount(m), liked: liked.has(m.id),
+    views: m.views ?? 0, likes: likeCount(m) ?? 0, liked: liked.has(m.id),
   })), more: data.length > PAGE };
 }
 export async function postCommunityMessage(message) {

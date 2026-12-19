@@ -129,7 +129,7 @@ function profileCard(box, u, rerender) {
   card.appendChild(photoMsg);
   const form = document.createElement('div'); form.style.display = 'block'; card.appendChild(form);
   const msg = div('cloud-msg', card);
-  const name = labelled(form, 'Name', field(form, 'text', 'Your name', { maxLength: 60, value: u.name, autocomplete: 'name', autocapitalize: 'words' }), 'Only you can see this.');
+  const name = labelled(form, 'Name', field(form, 'text', 'Your name', { maxLength: 60, value: u.name, autocomplete: 'name', autocapitalize: 'words' }), 'Shown in bold beside your username on public builds and posts.');
   labelled(form, 'Username', field(form, 'text', '', { value: '@' + u.username, readOnly: true }), 'Shown in the community and on builds you share.');
   labelled(form, 'Email', field(form, 'email', '', { value: u.email || '', readOnly: true }), 'Private. Used only to sign you in.');
   const level = labelled(form, 'Level', levelSelect(u.level));
@@ -225,16 +225,20 @@ const fmtDate = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLoc
 function caption(post, p, kind, msg) {
   const cap = div('post-caption', post);
   cap.appendChild(avatarEl(p.avatar, p.author, 'avatar-sm'));
+  if (p.authorName) { const name = document.createElement('span'); name.className = 'post-name'; name.textContent = p.authorName; cap.appendChild(name); }
   const by = document.createElement('span'); by.className = 'post-by'; by.textContent = '@' + p.author; cap.appendChild(by);
   const date = fmtDate(p.date);
   if (date) { const d = document.createElement('span'); d.className = 'post-date'; d.textContent = date; cap.appendChild(d); }
-  if (p.views !== null && p.views !== undefined) {
-    const v = document.createElement('span'); v.className = 'post-views'; v.textContent = '👁 ' + p.views; v.title = 'Views'; cap.appendChild(v);
-  }
-  if (p.likes === null || p.likes === undefined) return;       // likes are not set up in the database yet
-  let liked = !!p.liked, count = p.likes;
+  const v = document.createElement('span'); v.className = 'post-views'; v.textContent = '👁 ' + (p.views ?? 0); v.title = 'Views'; cap.appendChild(v);
+  let liked = !!p.liked, count = p.likes ?? 0;
   const like = document.createElement('button'); like.className = 'post-like'; cap.appendChild(like);
-  const paint = () => { like.textContent = (liked ? '♥ ' : '♡ ') + count; like.classList.toggle('on', liked); like.setAttribute('aria-pressed', String(liked)); like.title = liked ? 'Unlike' : 'Like'; };
+  const paint = () => {
+    like.textContent = (liked ? '♥ ' : '♡ ') + count;
+    like.classList.toggle('on', liked);
+    like.setAttribute('aria-pressed', String(liked));
+    like.setAttribute('aria-label', liked ? 'Unlike this post' : 'Like this post');
+    like.title = liked ? 'Unlike' : 'Like';
+  };
   paint();
   like.onclick = async () => {
     if (!signedIn()) return say(msg, 'Sign in to like posts.');
