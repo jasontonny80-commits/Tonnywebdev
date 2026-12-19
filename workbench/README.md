@@ -27,6 +27,8 @@ The **Build Android APK** workflow runs for changes to `workbench/` and can also
 
 Cloud sign-in, community, and sync features need an internet connection; local circuit building is bundled with the app.
 
+The browser version maps its Three.js and Capacitor imports to locally included library files, so it can run directly from static hosting without a bundler and still work offline.
+
 ## Android system bars and email sign-in
 
 The Android WebView is inset below the status bar and above the navigation bar, keeping the simulator viewport inside the usable screen while leaving Android's system bars visible.

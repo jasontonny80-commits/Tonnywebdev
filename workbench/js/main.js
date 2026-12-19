@@ -21,6 +21,7 @@ import './interaction.js';
 import './projects.js';
 import './tutorial.js';
 
+document.documentElement.classList.toggle('native-shell', Capacitor.isNativePlatform());
 const NativeWorkbench = registerPlugin('Workbench');
 let handlingAuthCallback;
 async function handleAuthCallback(url) {

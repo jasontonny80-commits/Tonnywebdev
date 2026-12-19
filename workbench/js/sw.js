@@ -1,6 +1,6 @@
 // Service worker: lets the app install (PWA) and open offline.
 // Bump VERSION whenever you publish new files so phones drop the old cache.
-const VERSION = 'wb-v14';
+const VERSION = 'wb-v15';
 const SHELL = [
   'bench.jpg',
   'icon-192.png',
@@ -53,7 +53,10 @@ const SHELL = [
   'js/view.js',
   'js/workbench.js',
   'manifest.webmanifest',
-  'styles.css'
+  'styles.css',
+  'vendor/capacitor/core/index.js',
+  'vendor/three/build/three.module.js',
+  'vendor/three/examples/jsm/controls/OrbitControls.js'
 ];
 self.addEventListener('install', e => {
   e.waitUntil((async () => {

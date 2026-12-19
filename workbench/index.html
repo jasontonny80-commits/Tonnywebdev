@@ -10,6 +10,15 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="claude:search" content="A 3D electronics workbench simulator. Place batteries, switches, bulbs, motors and other parts on a wooden table, wire them into circuits, program an Arduino-style board and test them with a multimeter. A virtual breadboard-style circuit building game.">
 <link rel="stylesheet" href="styles.css">
+<script type="importmap">
+{
+  "imports": {
+    "@capacitor/core": "./vendor/capacitor/core/index.js",
+    "three": "./vendor/three/build/three.module.js",
+    "three/addons/": "./vendor/three/examples/jsm/"
+  }
+}
+</script>
 </head>
 <body>
   <div id="stage">

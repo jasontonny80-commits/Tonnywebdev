@@ -482,6 +482,16 @@ body.bar-hidden #barToggle svg { transform: rotate(180deg); }
 }
 #joyKnob { width: calc(44px * var(--ui, 1)); height: calc(44px * var(--ui, 1)); }
 html.ui-scaled #topbar, html.ui-scaled #tray { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.native-shell #topbar {
+  background: #f3f3f3;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html.native-shell #tray {
+  background: #f9f9f9;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 
 
 /* ===== Rotated stage: use the visible viewport (dvh) so the end of the bar isn't pushed under a retractable browser URL bar.
