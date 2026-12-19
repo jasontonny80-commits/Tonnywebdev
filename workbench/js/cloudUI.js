@@ -215,6 +215,12 @@ function remoteRow(list, b, { open, rerender, msg, canReport }) {
     saves.unshift({ id: newId(), name: `${r.name} (by @${b.author})`.slice(0, 80), data: r.data });
     writeSaves(saves); rerender();
   }));
+  if (b.mine) {
+    const del = btn('Delete', row, () => run(del, msg, async () => {
+      if (!confirm('Delete this build from the cloud? It disappears from the community for everyone. Your copy on this device stays.')) return;
+      await deleteBuild(b.id); rerender();
+    }));
+  }
   if (canReport && !b.mine) {
     const rep = btn('Report', row, () => run(rep, msg, async () => {
       if (!signedIn()) throw new Error('Sign in to report a build.');
