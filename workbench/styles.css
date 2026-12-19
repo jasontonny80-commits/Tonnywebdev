@@ -557,6 +557,7 @@ html.ui-scaled .world, body.rotated .world { animation: none; transform: rotateX
 #home div.head-actions { display: flex; flex: none; gap: 10px; }
 #home .round-btn { position: relative; flex: 0 0 42px; width: 42px; height: 42px; min-width: 42px; min-height: 42px; aspect-ratio: 1 / 1; padding: 0; overflow: hidden; line-height: 1; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #0f1b33; border: 1px solid #1e3a8a; color: #cbd5e1; cursor: pointer; font-size: 17px; font-weight: 700; }
 #home .round-btn.avatar { background: linear-gradient(145deg, #3b82f6, #1d4ed8); color: #fff; border-color: #60a5fa; }
+#home .round-btn.avatar img.round-avatar { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 #home .round-btn .ic { width: 22px; height: 22px; }
 #home .dot { position: absolute; top: 8px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: #38bdf8; box-shadow: 0 0 0 2px #0f1b33; }
 #home .ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

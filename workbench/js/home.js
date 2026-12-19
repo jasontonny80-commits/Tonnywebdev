@@ -2,7 +2,7 @@
 import { drawLeads } from './meter.js';
 import { cloudConfigured, cloudState, cloudUser, initCloud, listShared, onCloudChange } from './cloud.js';
 import { pictureBlob, blobToDataURL } from './images.js';
-import { accountBar, attachCloud, communitySection, sentSection, sharedSection } from './cloudUI.js';
+import { accountBar, attachCloud, avatarEl, communitySection, sentSection, sharedSection } from './cloudUI.js';
 import { PROJECTS, guide, readSaves, restore, writeSaves } from './projects.js';
 import { sim, state } from './state.js';
 import { $, el } from './ui.js';
@@ -172,7 +172,7 @@ function hubPage(h) {
   const bell = make('button', 'round-btn', '', right); icon(bell, 'bell'); bell.setAttribute('aria-label', 'Received and sent builds');
   const dot = make('i', 'dot hidden', '', bell); bell.onclick = () => go('exchange');
   const me = make('button', 'round-btn avatar', '', right); me.setAttribute('aria-label', u ? 'Account' : 'Sign in');
-  if (u?.username) me.textContent = u.username[0].toUpperCase(); else icon(me, 'user');
+  if (u?.username) me.appendChild(avatarEl(u.avatar, u.name || u.username, 'round-avatar')); else icon(me, 'user');
   me.onclick = () => go('account');
   if (u?.username && cloudState() === 'ready') listShared().then(a => { if (a.length) dot.classList.remove('hidden'); }).catch(() => {});
 
