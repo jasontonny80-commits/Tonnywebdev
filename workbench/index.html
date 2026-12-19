@@ -3,9 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>WebGL Workbench — Solder Your Own Circuit</title>
+<title>Electrical Workbench</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0a1226">
+<meta name="description" content="A 3D electronics workbench: build circuits, program an Arduino and test your designs.">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="claude:search" content="A 3D electronics workbench simulator. Place batteries, switches, bulbs, motors and other parts on a wooden table, wire them into circuits, program an Arduino-style board and test them with a multimeter. A virtual breadboard-style circuit building game.">
 <link rel="stylesheet" href="styles.css">
@@ -131,15 +132,6 @@ void loop() {
 <div id="status">Open the parts tray and pick a part. Tap a switch to flip it.</div>
 <div id="log" class="hidden"></div>
   </div>
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-  }
-}
-</script>
-
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

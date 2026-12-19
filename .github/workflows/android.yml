@@ -1,0 +1,63 @@
+name: Build Android APK
+
+on:
+  push:
+    paths:
+      - "workbench/**"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "workbench/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: workbench/package-lock.json
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-dependency-path: workbench/android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-37"
+
+      - name: Install web dependencies
+        working-directory: workbench
+        run: npm ci
+
+      - name: Build and sync app
+        working-directory: workbench
+        run: npm run android:sync
+
+      - name: Build debug APK
+        working-directory: workbench/android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: electrical-workbench-debug-apk
+          path: workbench/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

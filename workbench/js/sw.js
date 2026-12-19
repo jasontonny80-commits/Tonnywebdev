@@ -4,7 +4,6 @@ const VERSION = 'wb-v12';
 const SHELL = [
   'bench.jpg',
   'icon-192.png',
-  'icon-512.png',
   'icon-maskable-512.png',
   './',
   'images/cards/arduino-blink.jpg',
@@ -56,16 +55,11 @@ const SHELL = [
   'manifest.webmanifest',
   'styles.css'
 ];
-const CDN = [
-  'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
-  'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js',
-];
-
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const cache = await caches.open(VERSION);
     // add one by one so a single failed file never blocks the install
-    await Promise.all([...SHELL, ...CDN].map(u => cache.add(u).catch(() => {})));
+    await Promise.all(SHELL.map(u => cache.add(u).catch(() => {})));
     self.skipWaiting();
   })());
 });
