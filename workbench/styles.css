@@ -492,6 +492,32 @@ html.native-shell #tray {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+html.native-shell #topbar button {
+  border: 0;
+  outline: none;
+}
+html.native-shell #joy {
+  background: #0f172a;
+  border-color: #64748b;
+}
+html.native-shell #joyKnob { background: #e2e8f0; }
+html.native-shell #home {
+  background: #0b1428;
+}
+html.native-shell #home .hero-img { filter: brightness(.55); }
+html.native-shell #home .hero-fade {
+  background:
+    linear-gradient(90deg, #0a1226 0%, rgba(10, 18, 38, .82) 38%, transparent 78%),
+    linear-gradient(0deg, #0a1226 0%, transparent 55%);
+}
+html.native-shell #home .resume-btn,
+html.native-shell #home .badge { background-color: #0b1220; }
+html.native-shell body > nav.tabbar {
+  background: #070d1b;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html.native-shell #tutorial .tut-card { background: #0a1226; }
 
 
 /* ===== Rotated stage: use the visible viewport (dvh) so the end of the bar isn't pushed under a retractable browser URL bar.
