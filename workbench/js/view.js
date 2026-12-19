@@ -1,7 +1,7 @@
 // View-project mode: flipping switches and moving the camera.
 import * as THREE from 'three';
 import { checkCircuit } from './circuit.js';
-import { camera, controls } from './core.js';
+import { camera, controls, renderer, scene } from './core.js';
 import { resetBoard } from './arduino.js';
 import { leversUpdate } from './parts/extras.js';
 import { state } from './state.js';
@@ -82,3 +82,30 @@ $('viewBtn').onclick = () => {
     controls.target.copy(savedCam[1]);
   }
 };
+// A small screenshot of the whole project, framed like View project mode. Returns a canvas, or null if there is nothing to shoot.
+// The board's own camera and canvas size are put back afterwards, so the person sees no change.
+export function captureCanvas(w = 480, h = 270) {
+  if (!state.placed.length) return null;
+  const size0 = renderer.getSize(new THREE.Vector2()), ratio0 = renderer.getPixelRatio();
+  const pos0 = camera.position.clone(), target0 = controls.target.clone(), aspect0 = camera.aspect;
+  try {
+    clearSelection(); showBox(false);
+    const bounds = new THREE.Box3();
+    state.placed.forEach(c => bounds.expandByObject(c.group));
+    const mid = bounds.getCenter(new THREE.Vector3());
+    const d = Math.max(6, bounds.getSize(new THREE.Vector3()).length() * 0.62);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    camera.position.copy(mid).add(new THREE.Vector3(0, 0.8 * d, 0.9 * d));
+    camera.lookAt(mid);
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false);
+    renderer.render(scene, camera);
+    const out = document.createElement('canvas'); out.width = w; out.height = h;
+    out.getContext('2d').drawImage(renderer.domElement, 0, 0);     // copied in the same moment, before the screen clears it
+    return out;
+  } catch (e) { console.warn('Screenshot failed:', e); return null; }
+  finally {
+    renderer.setPixelRatio(ratio0); renderer.setSize(size0.x, size0.y, false);
+    camera.aspect = aspect0; camera.updateProjectionMatrix();
+    camera.position.copy(pos0); controls.target.copy(target0);
+  }
+}

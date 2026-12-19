@@ -5,7 +5,8 @@ import { drawLeads } from './meter.js';
 import { leversUpdate } from './parts/extras.js';
 import { allNodes, sim, state } from './state.js';
 import { $, el, setStatus } from './ui.js';
-import { flip } from './view.js';
+import { blobToDataURL, canvasToBlob, PICTURE } from './images.js';
+import { captureCanvas, flip } from './view.js';
 import { placeComponent, solderWire } from './workbench.js';
 
 // ==================== Home, projects and saving ====================
@@ -79,10 +80,17 @@ export function guide(project) {
   });
 }
 
-$('saveBtn').onclick = () => {
+$('saveBtn').onclick = async () => {
   if (!state.placed.length) return setStatus('Nothing to save yet.', 'warn');
+  let thumb;
+  try { const c = captureCanvas(PICTURE.w, PICTURE.h); if (c) thumb = await blobToDataURL(await canvasToBlob(c, PICTURE.maxBytes)); }
+  catch (e) { console.warn('No picture for this save:', e); }
   const saves = readSaves(), name = `${current ? current[0] : 'My build'} – ${new Date().toLocaleString()}`;
-  saves.unshift({ id: newId(), name, data: snapshot() });
+  saves.unshift({ id: newId(), name, data: snapshot(), thumb });
   try { writeSaves(saves); setStatus('Saved: ' + name, 'ok'); }
-  catch { setStatus('Could not save on this device.', 'err'); }
+  catch {
+    delete saves[0].thumb;                                   // device storage is nearly full: keep the build, drop the picture
+    try { writeSaves(saves); setStatus('Saved without a picture: ' + name, 'warn'); }
+    catch { setStatus('Could not save on this device.', 'err'); }
+  }
 };

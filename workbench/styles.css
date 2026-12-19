@@ -732,3 +732,24 @@ body.rotated #tutorial { position: absolute; }
 #home .save-card textarea.cloud-input { resize: vertical; min-height: 64px; font-family: inherit; }
 #home .save-card div.cloud-row { padding-top: 10px; margin: 10px 0 0; border-top: 1px solid #1f2a3d; }
 #back-toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 2000; padding: 10px 16px; border-radius: 999px; background: #0b1428ee; border: 1px solid #1d4ed8; color: #e2e8f0; font-size: 13px; pointer-events: none; }
+
+/* ===== Community posts: caption with publisher, date, views and likes ===== */
+#home div.post { display: block; margin: 0 0 12px; padding: 12px 12px 10px; border: 1px solid #1d3a6b; border-radius: 14px; background: linear-gradient(160deg, #0e2142, #0b1428); }
+#home div.post > div.save-row { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+#home div.post-caption { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #1f2a3d; font-size: 12px; color: #94a3b8; }
+#home .post-by { color: #7dd3fc; font-weight: 600; }
+#home .post-views { margin-left: auto; }
+#home .post-like { flex: none; margin: 0; padding: 5px 12px; border-radius: 999px; border: 1px solid #334155; background: #0b1428; box-shadow: none; color: #cbd5e1; font-size: 13px; font-weight: 600; cursor: pointer; }
+#home .post-like.on { color: #fb7185; border-color: #9f1239; background: #2a0f1c; }
+#home .post-like:disabled { opacity: .6; }
+
+/* ===== Pictures: profile photo, build screenshots, small avatars ===== */
+#home img.profile-avatar { object-fit: cover; background: #0b1428; }
+#home div.photo-actions { display: flex; gap: 6px; margin-top: 6px; }
+#home .photo-btn { flex: none; margin: 0; padding: 5px 12px; border: 1px solid #1d4ed8; border-radius: 999px; background: #10264a; box-shadow: none; color: #e2e8f0; font-size: 12px; cursor: pointer; }
+#home .avatar-sm { flex: none; width: 22px; height: 22px; border-radius: 50%; object-fit: cover; display: inline-flex; align-items: center; justify-content: center; background: #1d4ed8; color: #fff; font-size: 11px; font-weight: 700; }
+#home img.post-image, #home img.save-thumb { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; margin: 0 0 10px; border-radius: 10px; background: #070d1b; border: 1px solid #1d3a6b; }
+#home img.post-image { cursor: pointer; }
+#home img.save-thumb { cursor: pointer; }
+#home div.pic-edit { display: block; margin: 0 0 8px; }
+#home div.pic-edit img.save-thumb { margin-bottom: 6px; }

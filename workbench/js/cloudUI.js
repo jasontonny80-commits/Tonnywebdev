@@ -1,7 +1,7 @@
 // Home-screen pieces for the cloud: account bar, per-save cloud actions, Shared with me, Community.
 // All text from other users goes in with textContent, never innerHTML.
 import {
-  addShare, cloudConfigured, cloudState, cloudUser, deleteBuild, fetchBuild, listCommunity, listCommunityMessages, postCommunityMessage, deleteCommunityMessage, listMine, listSent, listShared,
+  addShare, cloudConfigured, cloudState, cloudUser, deleteBuild, fetchBuild, listCommunity, listCommunityMessages, recordViews, setLike, uploadAvatar, removeAvatar, postCommunityMessage, deleteCommunityMessage, listMine, listSent, listShared,
   listShares, removeShare, reportBuild, saveUsername, saveDetails, sendCode, setVisibility, signOut, uploadBuild, verifyCode, LEVELS, PLANS,
 } from './cloud.js';
 import { newId, readSaves, writeSaves } from './projects.js';
@@ -102,14 +102,31 @@ function authCard(box) {
   draw();
 }
 
+// A round picture of the person, or their initial when they have no photo.
+export function avatarEl(url, name, cls) {
+  if (url) {
+    const img = document.createElement('img'); img.className = cls; img.alt = ''; img.src = url; img.loading = 'lazy'; img.decoding = 'async';
+    img.onerror = () => { const f = avatarEl(null, name, cls); img.replaceWith(f); };
+    return img;
+  }
+  const sp = document.createElement('span'); sp.className = cls; sp.textContent = (name || '?')[0].toUpperCase();
+  return sp;
+}
+
 function profileCard(box, u, rerender) {
   const card = div('profile-card', box);
   const head = div('profile-head', card);
-  const av = document.createElement('span'); av.className = 'profile-avatar'; av.textContent = (u.name || u.username)[0].toUpperCase(); head.appendChild(av);
+  head.appendChild(avatarEl(u.avatar, u.name || u.username, 'profile-avatar'));
   const id = div('profile-id', head);
   const b = document.createElement('b'); b.textContent = u.name || '@' + u.username; id.appendChild(b);
   const sub = document.createElement('span'); sub.textContent = u.name ? '@' + u.username : 'Add your name below'; id.appendChild(sub);
+  const photo = div('photo-actions', id), photoMsg = div('cloud-msg', card);
+  const pick = document.createElement('input'); pick.type = 'file'; pick.accept = 'image/*'; pick.hidden = true; photo.appendChild(pick);
+  const change = btn(u.avatar ? 'Change photo' : 'Add photo', photo, () => pick.click(), 'photo-btn');
+  pick.onchange = () => { const f = pick.files[0]; pick.value = ''; if (f) run(change, photoMsg, async () => { await uploadAvatar(f); }); };
+  if (u.avatar) { const rm = btn('Remove', photo, () => run(rm, photoMsg, async () => { await removeAvatar(); }), 'photo-btn'); }
 
+  card.appendChild(photoMsg);
   const form = document.createElement('div'); form.style.display = 'block'; card.appendChild(form);
   const msg = div('cloud-msg', card);
   const name = labelled(form, 'Name', field(form, 'text', 'Your name', { maxLength: 60, value: u.name, autocomplete: 'name', autocapitalize: 'words' }), 'Only you can see this.');
@@ -149,12 +166,12 @@ export function attachCloud(saves, items, rerender) {
 
       if (!save.cloudId) {
         const up = btn('Upload', row, () => run(up, msg, async () => {
-          const r = await uploadBuild(save); store({ cloudId: r.id, cloudVis: r.visibility, cloudHidden: r.hidden }); say(msg, 'Uploaded as private.', true);
+          const r = await uploadBuild(save); store({ cloudId: r.id, cloudVis: r.visibility, cloudHidden: r.hidden, thumbSent: r.thumbSent }); say(msg, 'Uploaded as private.', true);
         }));
         return;
       }
       const upd = btn('Update cloud', row, () => run(upd, msg, async () => {
-        const r = await uploadBuild(save); store({ cloudId: r.id, cloudVis: r.visibility, cloudHidden: r.hidden }); say(msg, 'Cloud copy updated.', true);
+        const r = await uploadBuild(save); store({ cloudId: r.id, cloudVis: r.visibility, cloudHidden: r.hidden, thumbSent: r.thumbSent }); say(msg, 'Cloud copy updated.', true);
       }));
       const pub = save.cloudVis === 'public';
       const vis = btn(pub ? 'Unpublish' : 'Publish', row, () => run(vis, msg, async () => {
@@ -164,7 +181,7 @@ export function attachCloud(saves, items, rerender) {
       btn('Share…', row, () => { panel.classList.toggle('hidden'); if (!panel.classList.contains('hidden')) sharePanel(panel, save.cloudId, msg); });
       const del = btn('Delete from cloud', row, () => run(del, msg, async () => {
         if (!confirm('Delete the cloud copy? Your copy on this device stays.')) return;
-        await deleteBuild(save.cloudId); store({ cloudId: undefined, cloudVis: undefined, cloudHidden: undefined }); panel.classList.add('hidden');
+        await deleteBuild(save.cloudId); store({ cloudId: undefined, cloudVis: undefined, cloudHidden: undefined, thumbSent: undefined }); panel.classList.add('hidden');
       }));
     };
     draw.push(paint); paint();
@@ -177,7 +194,7 @@ export function attachCloud(saves, items, rerender) {
     saves.forEach(s => {
       if (!s.cloudId) return;
       const m = mine.find(b => b.id === s.cloudId);
-      const next = m ? { cloudVis: m.visibility, cloudHidden: m.hidden } : { cloudId: undefined, cloudVis: undefined, cloudHidden: undefined };
+      const next = m ? { cloudVis: m.visibility, cloudHidden: m.hidden } : { cloudId: undefined, cloudVis: undefined, cloudHidden: undefined, thumbSent: undefined };
       if (Object.keys(next).some(k => s[k] !== next[k])) { Object.assign(s, next); changed = true; }
     });
     if (changed) { writeSaves(saves); draw.forEach(f => f()); }
@@ -203,14 +220,43 @@ function sharePanel(panel, buildId, msg) {
   refresh().catch(e => say(msg, e.message));
 }
 
+// ---------- caption under each community post: publisher, date, views and likes ----------
+const fmtDate = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
+function caption(post, p, kind, msg) {
+  const cap = div('post-caption', post);
+  cap.appendChild(avatarEl(p.avatar, p.author, 'avatar-sm'));
+  const by = document.createElement('span'); by.className = 'post-by'; by.textContent = '@' + p.author; cap.appendChild(by);
+  const date = fmtDate(p.date);
+  if (date) { const d = document.createElement('span'); d.className = 'post-date'; d.textContent = date; cap.appendChild(d); }
+  if (p.views !== null && p.views !== undefined) {
+    const v = document.createElement('span'); v.className = 'post-views'; v.textContent = '👁 ' + p.views; v.title = 'Views'; cap.appendChild(v);
+  }
+  if (p.likes === null || p.likes === undefined) return;       // likes are not set up in the database yet
+  let liked = !!p.liked, count = p.likes;
+  const like = document.createElement('button'); like.className = 'post-like'; cap.appendChild(like);
+  const paint = () => { like.textContent = (liked ? '♥ ' : '♡ ') + count; like.classList.toggle('on', liked); like.setAttribute('aria-pressed', String(liked)); like.title = liked ? 'Unlike' : 'Like'; };
+  paint();
+  like.onclick = async () => {
+    if (!signedIn()) return say(msg, 'Sign in to like posts.');
+    liked = !liked; count += liked ? 1 : -1; paint(); like.disabled = true;           // update the screen at once, undo if it fails
+    try { await setLike(kind, p.id, liked); }
+    catch (e) { liked = !liked; count += liked ? 1 : -1; paint(); say(msg, e.message); }
+    like.disabled = false;
+  };
+}
+
 // ---------- Shared with me and Community ----------
 // open(data) loads a build onto the board; rerender() redraws the home screen.
-function remoteRow(list, b, { open, rerender, msg, canReport }) {
+function remoteRow(list, b, { open, rerender, msg, canReport, showWho = true }) {
+  const pic = b.image ? document.createElement('img') : null;
+  if (pic) { pic.className = 'post-image'; pic.alt = ''; pic.loading = 'lazy'; pic.decoding = 'async'; pic.src = b.image; pic.onerror = () => pic.remove(); list.appendChild(pic); }
   const row = div('save-row', list);
-  const load = btn(b.name, row, () => run(load, msg, async () => { const r = await fetchBuild(b.id); open(r.data); }), 'save-load');
-  const who = document.createElement('span'); who.className = 'who'; who.textContent = '@' + b.author; row.appendChild(who);
+  const counted = () => { if (!b.mine && b.views !== null && b.views !== undefined) recordViews('build', [b.id]); };
+  const load = btn(b.name, row, () => run(load, msg, async () => { const r = await fetchBuild(b.id); counted(); open(r.data); }), 'save-load');
+  if (pic) pic.onclick = () => load.click();
+  if (showWho) { const who = document.createElement('span'); who.className = 'who'; who.textContent = '@' + b.author; row.appendChild(who); }
   const copy = btn('Save a copy', row, () => run(copy, msg, async () => {
-    const r = await fetchBuild(b.id);
+    const r = await fetchBuild(b.id); counted();
     const saves = readSaves();
     saves.unshift({ id: newId(), name: `${r.name} (by @${b.author})`.slice(0, 80), data: r.data });
     writeSaves(saves); rerender();
@@ -270,12 +316,17 @@ export function communitySection(parent, open, rerender, withHeading = true) {
     if (page === 0 && messagePage === 0) list.replaceChildren();
     if (!projects.items.length && !messages.items.length && page === 0 && messagePage === 0) info('No community messages or projects so far. Click to add a message, or publish a project from My bench.');
     messages.items.forEach(m => {
-      const row = div('save-row community-message', list);
+      const post = div('post', list), row = div('save-row community-message', post);
       const body = document.createElement('p'); body.className = 'community-message-text'; body.textContent = m.message; row.appendChild(body);
-      const meta = document.createElement('span'); meta.className = 'who'; meta.textContent = '@' + m.author; row.appendChild(meta);
-      if (m.mine) btn('Delete', row, () => run(row.querySelector('button'), msg, async () => { await deleteCommunityMessage(m.id); await load(true); }));
+      if (m.mine) { const del = btn('Delete', row, () => run(del, msg, async () => { await deleteCommunityMessage(m.id); await load(true); })); }
+      caption(post, m, 'message', msg);
     });
-    projects.items.forEach(b => remoteRow(list, b, { open, rerender, msg, canReport: true }));
+    recordViews('message', messages.items.filter(m => !m.mine && m.views !== null).map(m => m.id));
+    projects.items.forEach(b => {
+      const post = div('post', list);
+      remoteRow(post, b, { open, rerender, msg, canReport: true, showWho: false });
+      caption(post, b, 'build', msg);
+    });
     more.replaceChildren();
     if (messages.more) btn('More messages', more, () => run(more.querySelector('button'), msg, async () => { messagePage++; await load(); }), 'home-btn small');
     if (projects.more) btn('More projects', more, () => run(more.querySelectorAll('button')[more.querySelectorAll('button').length - 1], msg, async () => { page++; await load(); }), 'home-btn small');

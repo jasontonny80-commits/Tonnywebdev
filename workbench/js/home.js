@@ -1,6 +1,7 @@
 // Home screen and its CSS 3D workbench model.
 import { drawLeads } from './meter.js';
 import { cloudConfigured, cloudState, cloudUser, initCloud, listShared, onCloudChange } from './cloud.js';
+import { pictureBlob, blobToDataURL } from './images.js';
 import { accountBar, attachCloud, communitySection, sentSection, sharedSection } from './cloudUI.js';
 import { PROJECTS, guide, readSaves, restore, writeSaves } from './projects.js';
 import { sim, state } from './state.js';
@@ -242,6 +243,7 @@ function projectsPage(h) {
 
     const show = () => {
       top.replaceChildren();
+      if (s.thumb) { const pic = make('img', 'save-thumb', '', top); pic.src = s.thumb; pic.alt = ''; pic.onclick = () => { restore(s.data); guide(null); close(); }; }
       make('h3', 'save-name', s.name, top);
       if (s.desc) make('p', 'save-desc', s.desc, top);
       const act = make('div', 'save-actions', '', top);
@@ -259,9 +261,29 @@ function projectsPage(h) {
       top.replaceChildren();
       const name = make('input', 'cloud-input', '', top); name.value = s.name; name.maxLength = 80; name.placeholder = 'Name';
       const desc = make('textarea', 'cloud-input', '', top); desc.value = s.desc || ''; desc.maxLength = 200; desc.rows = 3; desc.placeholder = 'Description (optional)';
+      // Picture: taken automatically when you save, or choose your own. It is shrunk on this phone first.
+      let thumb = s.thumb;
+      const pic = make('div', 'pic-edit', '', top), preview = make('img', 'save-thumb', '', pic), perr = make('p', 'acct-text', '', pic);
+      const drawPic = () => { preview.hidden = !thumb; if (thumb) preview.src = thumb; };
+      const chooser = make('input', '', '', pic); chooser.type = 'file'; chooser.accept = 'image/*'; chooser.hidden = true;
+      const pbar = make('div', 'save-actions', '', pic);
+      const choose = make('button', 'save-act', 'Choose picture', pbar); choose.onclick = () => chooser.click();
+      const drop = make('button', 'save-act', 'Remove picture', pbar); drop.onclick = () => { thumb = undefined; drawPic(); };
+      chooser.onchange = async () => {
+        const f = chooser.files[0]; chooser.value = ''; if (!f) return;
+        perr.textContent = 'Shrinking picture…';
+        try { thumb = await blobToDataURL(await pictureBlob(f)); perr.textContent = ''; drawPic(); }
+        catch (e) { perr.textContent = e.message; }
+      };
+      drawPic();
       const act = make('div', 'save-actions', '', top);
       const ok = make('button', 'save-open', 'Save', act);
-      ok.onclick = () => { s.name = name.value.trim() || s.name; s.desc = desc.value.trim() || undefined; writeSaves(saves); render(); };
+      ok.onclick = () => {
+        s.name = name.value.trim() || s.name; s.desc = desc.value.trim() || undefined;
+        if (thumb !== s.thumb) { s.thumb = thumb; s.thumbSent = false; }          // changed picture: "Update cloud" sends it again
+        try { writeSaves(saves); } catch { perr.textContent = 'Not enough space on this device for that picture.'; return; }
+        render();
+      };
       const cancel = make('button', 'save-act', 'Cancel', act); cancel.onclick = show;
       name.focus();
     };

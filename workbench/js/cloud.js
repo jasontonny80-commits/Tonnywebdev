@@ -1,6 +1,7 @@
 // Cloud layer: Supabase email sign-in, usernames, build upload, sharing, community feed, reports.
 // Everything here is optional. If config.js is empty or the library cannot load, the app stays local-only.
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './config.js';
+import { avatarBlob, dataUrlToBlob } from './images.js';
 
 const SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 export const cloudConfigured = /^https:\/\//.test(SUPABASE_URL) && SUPABASE_ANON_KEY.length > 20;
@@ -8,6 +9,9 @@ export const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 export const LEVELS = [['beginner', 'Beginner'], ['intermediate', 'Intermediate'], ['master', 'Master']];
 export const PLANS = { free: { name: 'Free', perks: ['Save builds on this device', 'Up to 50 cloud backups', 'Share with chosen people', 'Publish to the community'] } };
 const PAGE = 10;
+const pictureUrl = (bucket, path, at) => `${SUPABASE_URL.replace(/\/$/, '')}/storage/v1/object/public/${bucket}/${path}?v=${encodeURIComponent(at)}`;
+export const avatarUrl = (uid, at) => at ? pictureUrl('avatars', `${uid}/avatar.webp`, at) : null;
+export const buildImageUrl = (owner, id, at) => at ? pictureUrl('build-images', `${owner}/${id}.webp`, at) : null;
 
 let sb = null, status = cloudConfigured ? 'loading' : 'off';   // 'off' | 'loading' | 'ready' | 'offline'
 let userId = null, email = null, profile = null, details = null, seen;
@@ -16,7 +20,7 @@ const subs = new Set();
 
 export const cloudState = () => status;
 export const cloudUser = () => userId ? {
-  id: userId, email, username: profile?.username || null,
+  id: userId, email, username: profile?.username || null, avatar: avatarUrl(userId, profile?.avatar_at),
   name: details?.full_name || '', level: details?.level || 'beginner', plan: details?.plan || 'free',
 } : null;
 export const onCloudChange = fn => { subs.add(fn); return () => subs.delete(fn); };
@@ -49,7 +53,8 @@ async function setSession(session) {
   if (id === seen) return;                       // token refreshes and tab focus events change nothing
   seen = id; userId = id; email = session?.user?.email || null; profile = null; details = null;
   if (id) {
-    const { data } = await sb.from('profiles').select('id,username').eq('id', id).maybeSingle();
+    let { data, error } = await sb.from('profiles').select('id,username,avatar_at').eq('id', id).maybeSingle();
+    if (error) ({ data } = await sb.from('profiles').select('id,username').eq('id', id).maybeSingle());   // pictures not set up yet
     profile = data;
     // New account: the username typed on the sign-up form travels in the sign-in link's metadata.
     const wanted = session.user.user_metadata?.username;
@@ -142,14 +147,30 @@ export async function uploadBuild(save) {
   const s = need();
   if (!validBuild(save.data)) throw new Error('This save looks damaged and cannot be uploaded.');
   const name = save.name.slice(0, 80);
+  let row = null;
   if (save.cloudId) {
     const { data, error } = await s.from('builds').update({ name, data: save.data }).eq('id', save.cloudId).select('id,visibility,hidden');
     fail(error);
-    if (data.length) return data[0];            // otherwise the cloud copy was deleted elsewhere: upload anew
+    if (data.length) row = data[0];             // otherwise the cloud copy was deleted elsewhere: upload anew
   }
-  const { data, error } = await s.from('builds').insert({ name, data: save.data }).select('id,visibility,hidden').single();
-  fail(error);
-  return data;
+  if (!row) {
+    const { data, error } = await s.from('builds').insert({ name, data: save.data }).select('id,visibility,hidden').single();
+    fail(error);
+    row = data;
+  }
+  // The picture is a bonus: if it fails (or pictures are not set up yet) the build itself is still uploaded.
+  let thumbSent = !!save.thumbSent && row.id === save.cloudId;
+  if (save.thumb && !thumbSent) {
+    try { await setBuildImage(row.id, await dataUrlToBlob(save.thumb)); thumbSent = true; } catch (e) { console.warn('Picture not uploaded:', e.message); }
+  }
+  return { ...row, thumbSent };
+}
+async function setBuildImage(id, blob) {
+  const s = need(), path = `${userId}/${id}.webp`;
+  let r = await s.storage.from('build-images').upload(path, blob, { upsert: true, contentType: blob.type, cacheControl: '3600' });
+  fail(r.error);
+  r = await s.from('builds').update({ image_at: new Date().toISOString() }).eq('id', id);
+  fail(r.error);
 }
 export async function setVisibility(id, visibility) {
   const { data, error } = await need().from('builds').update({ visibility }).eq('id', id).select('id,visibility,hidden').single();
@@ -157,6 +178,7 @@ export async function setVisibility(id, visibility) {
   return data;
 }
 export async function deleteBuild(id) {
+  try { await need().storage.from('build-images').remove([`${userId}/${id}.webp`]); } catch { /* no picture, or pictures not set up */ }
   const { error } = await need().from('builds').delete().eq('id', id);
   fail(error);
 }
@@ -168,10 +190,16 @@ export async function listMine() {
 
 // ---------- shared with me and community ----------
 export async function listShared() {
-  const { data, error } = await need().from('build_shares')
-    .select('created_at, builds(id,name,profiles!builds_owner_fkey(username))').eq('user_id', userId).order('created_at', { ascending: false });
+  const run = cols => need().from('build_shares').select(cols).eq('user_id', userId).order('created_at', { ascending: false });
+  const { data, error } = await firstWorking(run, [
+    'created_at, builds(id,name,owner,image_at,profiles!builds_owner_fkey(username,avatar_at))',
+    'created_at, builds(id,name,profiles!builds_owner_fkey(username))',
+  ]);
   fail(error);
-  return data.filter(r => r.builds).map(r => ({ id: r.builds.id, name: r.builds.name, author: r.builds.profiles?.username || '?' }));
+  return data.filter(r => r.builds).map(r => ({
+    id: r.builds.id, name: r.builds.name, author: r.builds.profiles?.username || '?',
+    avatar: avatarUrl(r.builds.owner, r.builds.profiles?.avatar_at), image: buildImageUrl(r.builds.owner, r.builds.id, r.builds.image_at),
+  }));
 }
 export async function listSent() {
   const { data, error } = await need().from('build_shares')
@@ -184,14 +212,6 @@ export async function listSent() {
     by.set(r.build_id, e);
   });
   return [...by.values()];
-}
-export async function listCommunity(page) {
-  const from = page * PAGE;
-  const { data, error } = await need().from('builds')
-    .select('id,name,owner,profiles!builds_owner_fkey(username)').eq('visibility', 'public').eq('hidden', false)
-    .order('published_at', { ascending: false }).range(from, from + PAGE);   // one extra row tells us whether another page exists
-  fail(error);
-  return { items: data.slice(0, PAGE).map(b => ({ id: b.id, name: b.name, author: b.profiles?.username || '?', mine: b.owner === userId })), more: data.length > PAGE };
 }
 export async function fetchBuild(id) {
   const { data, error } = await need().from('builds').select('name,data,profiles!builds_owner_fkey(username)').eq('id', id).single();
@@ -231,13 +251,99 @@ export async function reportBuild(buildId, reason) {
 
 
 // ---------- community messages ----------
+
+// ---------- profile photo ----------
+export async function uploadAvatar(file) {
+  if (!userId || !profile) throw new Error('Pick a username first.');
+  const blob = await avatarBlob(file), s = need();
+  let r = await s.storage.from('avatars').upload(`${userId}/avatar.webp`, blob, { upsert: true, contentType: blob.type, cacheControl: '3600' });
+  fail(r.error);
+  const at = new Date().toISOString();
+  r = await s.from('profiles').update({ avatar_at: at }).eq('id', userId);
+  fail(r.error);
+  profile = { ...profile, avatar_at: at };
+  emit();
+}
+export async function removeAvatar() {
+  if (!userId || !profile) return;
+  const s = need();
+  try { await s.storage.from('avatars').remove([`${userId}/avatar.webp`]); } catch { /* already gone */ }
+  const { error } = await s.from('profiles').update({ avatar_at: null }).eq('id', userId);
+  fail(error);
+  profile = { ...profile, avatar_at: null };
+  emit();
+}
+
+// ---------- likes and views ----------
+// Run supabase/community_engagement.sql once. Until then the lists below still work, without likes and views.
+const likeTable = kind => kind === 'build' ? ['build_likes', 'build_id'] : ['message_likes', 'message_id'];
+async function likedIds(kind, ids) {
+  if (!userId || !ids.length) return new Set();
+  const [table, col] = likeTable(kind);
+  const { data } = await need().from(table).select(col).eq('user_id', userId).in(col, ids);
+  return new Set((data || []).map(r => r[col]));
+}
+export async function setLike(kind, id, on) {
+  if (!userId) throw new Error('Sign in to like posts.');
+  const [table, col] = likeTable(kind);
+  const q = need().from(table);
+  const { error } = on ? await q.insert({ [col]: id }) : await q.delete().eq(col, id).eq('user_id', userId);
+  if (error && error.code !== '23505') fail(error);        // 23505: already liked, nothing to do
+}
+// Each post counts once per device, and never your own.
+export async function recordViews(kind, ids) {
+  if (!sb || !ids.length) return;
+  const key = 'wb-views-' + kind;
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem(key) || '[]'); } catch { /* ignore */ }
+  const fresh = ids.map(String).filter(id => !seen.includes(id));
+  if (!fresh.length) return;
+  try { localStorage.setItem(key, JSON.stringify(seen.concat(fresh).slice(-500))); } catch { /* ignore */ }
+  try { await sb.rpc('bump_views', { kind, ids: fresh }); } catch { /* counting is best effort */ }
+}
+// Tries the richest select first and falls back to simpler ones, so the app keeps working before each SQL file is run.
+async function firstWorking(run, selects) {
+  let last;
+  for (const cols of selects) { const r = await run(cols); if (!r.error) return r; last = r; }
+  return last;
+}
+const likeCount = row => Array.isArray(row.likes) ? (row.likes[0]?.count ?? 0) : null;   // null: likes are not set up yet
+
+export async function listCommunity(page) {
+  const from = page * PAGE;
+  const run = cols => need().from('builds').select(cols).eq('visibility', 'public').eq('hidden', false)
+    .order('published_at', { ascending: false }).range(from, from + PAGE);          // one extra row tells us whether another page exists
+  const who = a => `profiles!builds_owner_fkey(${a})`, likes = 'likes:build_likes(count)';
+  const { data, error } = await firstWorking(run, [
+    `id,name,owner,published_at,image_at,views,${likes},${who('username,avatar_at')}`,
+    `id,name,owner,published_at,views,${likes},${who('username')}`,
+    `id,name,owner,published_at,${who('username')}`,
+  ]);
+  fail(error);
+  const rows = data.slice(0, PAGE), liked = await likedIds('build', rows.map(b => b.id)).catch(() => new Set());
+  return { items: rows.map(b => ({
+    id: b.id, name: b.name, author: b.profiles?.username || '?', mine: b.owner === userId,
+    avatar: avatarUrl(b.owner, b.profiles?.avatar_at), image: buildImageUrl(b.owner, b.id, b.image_at),
+    date: b.published_at, views: b.views ?? null, likes: likeCount(b), liked: liked.has(b.id),
+  })), more: data.length > PAGE };
+}
 export async function listCommunityMessages(page = 0) {
   const from = page * PAGE;
-  const { data, error } = await need().from('community_messages')
-    .select('id,message,created_at,owner,profiles(username)')
+  const run = cols => need().from('community_messages').select(cols)
     .order('created_at', { ascending: false }).range(from, from + PAGE);
+  const who = a => `profiles!community_messages_owner_fkey(${a})`, likes = 'likes:message_likes(count)';
+  const { data, error } = await firstWorking(run, [
+    `id,message,created_at,owner,views,${likes},${who('username,avatar_at')}`,
+    `id,message,created_at,owner,views,${likes},${who('username')}`,
+    `id,message,created_at,owner,${who('username')}`,
+  ]);
   fail(error);
-  return { items: data.slice(0, PAGE).map(m => ({ id: m.id, message: m.message, createdAt: m.created_at, author: m.profiles?.username || '?', mine: m.owner === userId })), more: data.length > PAGE };
+  const rows = data.slice(0, PAGE), liked = await likedIds('message', rows.map(m => m.id)).catch(() => new Set());
+  return { items: rows.map(m => ({
+    id: m.id, message: m.message, date: m.created_at, author: m.profiles?.username || '?', mine: m.owner === userId,
+    avatar: avatarUrl(m.owner, m.profiles?.avatar_at),
+    views: m.views ?? null, likes: likeCount(m), liked: liked.has(m.id),
+  })), more: data.length > PAGE };
 }
 export async function postCommunityMessage(message) {
   message = String(message || '').trim();

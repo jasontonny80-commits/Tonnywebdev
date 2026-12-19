@@ -186,3 +186,95 @@ revoke all on public.profile_details from anon, authenticated;
 grant select on public.profile_details to authenticated;
 grant insert (id, full_name, level) on public.profile_details to authenticated;
 grant update (full_name, level)     on public.profile_details to authenticated;
+
+-- ============ Community likes and views ============
+-- ============ Views counters ============
+alter table public.builds             add column if not exists views integer not null default 0;
+alter table public.community_messages add column if not exists views integer not null default 0;
+
+-- ============ Likes (one like per person per post) ============
+create table if not exists public.build_likes (
+  build_id   uuid not null references public.builds (id) on delete cascade,
+  user_id    uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (build_id, user_id)
+);
+create table if not exists public.message_likes (
+  message_id bigint not null references public.community_messages (id) on delete cascade,
+  user_id    uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (message_id, user_id)
+);
+
+alter table public.build_likes   enable row level security;
+alter table public.message_likes enable row level security;
+
+drop policy if exists "build likes read"    on public.build_likes;
+drop policy if exists "build likes insert"  on public.build_likes;
+drop policy if exists "build likes delete"  on public.build_likes;
+drop policy if exists "message likes read"   on public.message_likes;
+drop policy if exists "message likes insert" on public.message_likes;
+drop policy if exists "message likes delete" on public.message_likes;
+
+create policy "build likes read"   on public.build_likes for select to anon, authenticated using (true);
+create policy "build likes insert" on public.build_likes for insert to authenticated with check (
+  user_id = auth.uid()
+  and exists (select 1 from public.builds b where b.id = build_id and b.visibility = 'public' and not b.hidden)
+);
+create policy "build likes delete" on public.build_likes for delete to authenticated using (user_id = auth.uid());
+
+create policy "message likes read"   on public.message_likes for select to anon, authenticated using (true);
+create policy "message likes insert" on public.message_likes for insert to authenticated with check (user_id = auth.uid());
+create policy "message likes delete" on public.message_likes for delete to authenticated using (user_id = auth.uid());
+
+revoke all on public.build_likes, public.message_likes from anon, authenticated;
+grant select on public.build_likes, public.message_likes to anon, authenticated;
+grant insert (build_id, user_id)   on public.build_likes   to authenticated;
+grant insert (message_id, user_id) on public.message_likes to authenticated;
+grant delete on public.build_likes, public.message_likes to authenticated;
+
+-- ============ Count views (the app sends each post at most once per device) ============
+create or replace function public.bump_views(kind text, ids text[]) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(array_length(ids, 1), 0) > 50 then
+    raise exception 'Too many posts at once.';
+  end if;
+  if kind = 'build' then
+    update public.builds set views = views + 1
+     where id = any (ids::uuid[]) and visibility = 'public' and not hidden;
+  elsif kind = 'message' then
+    update public.community_messages set views = views + 1
+     where id = any (ids::bigint[]);
+  end if;
+end $$;
+revoke all on function public.bump_views(text, text[]) from public;
+grant execute on function public.bump_views(text, text[]) to anon, authenticated;
+
+-- ============ Profile photos and build pictures ============
+
+alter table public.profiles add column if not exists avatar_at timestamptz;   -- set when the person has a profile photo
+alter table public.builds   add column if not exists image_at  timestamptz;   -- set when the build has a picture
+
+grant update (avatar_at) on public.profiles to authenticated;
+grant update (image_at)  on public.builds   to authenticated;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
+  ('avatars',      'avatars',      true, 204800, array['image/webp', 'image/jpeg', 'image/png']),
+  ('build-images', 'build-images', true, 204800, array['image/webp', 'image/jpeg', 'image/png'])
+on conflict (id) do update
+  set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+-- Files are stored as <your user id>/<file>. You can only write inside your own folder.
+drop policy if exists "wb images read"   on storage.objects;
+drop policy if exists "wb images insert" on storage.objects;
+drop policy if exists "wb images update" on storage.objects;
+drop policy if exists "wb images delete" on storage.objects;
+create policy "wb images read"   on storage.objects for select to anon, authenticated
+  using (bucket_id in ('avatars', 'build-images'));
+create policy "wb images insert" on storage.objects for insert to authenticated
+  with check (bucket_id in ('avatars', 'build-images') and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "wb images update" on storage.objects for update to authenticated
+  using (bucket_id in ('avatars', 'build-images') and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "wb images delete" on storage.objects for delete to authenticated
+  using (bucket_id in ('avatars', 'build-images') and (storage.foldername(name))[1] = auth.uid()::text);
