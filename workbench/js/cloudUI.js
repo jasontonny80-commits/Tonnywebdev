@@ -225,8 +225,9 @@ const fmtDate = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLoc
 function caption(post, p, kind, msg) {
   const cap = div('post-caption', post);
   cap.appendChild(avatarEl(p.avatar, p.author, 'avatar-sm'));
-  if (p.authorName) { const name = document.createElement('span'); name.className = 'post-name'; name.textContent = p.authorName; cap.appendChild(name); }
-  const by = document.createElement('span'); by.className = 'post-by'; by.textContent = '@' + p.author; cap.appendChild(by);
+  const author = div('post-author', cap);
+  const name = document.createElement('strong'); name.className = 'post-name'; name.textContent = p.authorName || p.author; author.appendChild(name);
+  const by = document.createElement('span'); by.className = 'post-by'; by.textContent = '@' + p.author; author.appendChild(by);
   const date = fmtDate(p.date);
   if (date) { const d = document.createElement('span'); d.className = 'post-date'; d.textContent = date; cap.appendChild(d); }
   const v = document.createElement('span'); v.className = 'post-views'; v.textContent = '👁 ' + (p.views ?? 0); v.title = 'Views'; cap.appendChild(v);

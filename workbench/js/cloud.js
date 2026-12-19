@@ -340,7 +340,7 @@ export async function listCommunity(page) {
   const names = await communityNames(rows.map(b => b.owner));
   return { items: rows.map(b => ({
     id: b.id, name: b.name, author: b.profiles?.username || '?', mine: b.owner === userId,
-    authorName: names.get(b.owner) || '',
+    authorName: names.get(b.owner) || (b.owner === userId ? details?.full_name : '') || b.profiles?.username || '?',
     avatar: avatarUrl(b.owner, b.profiles?.avatar_at), image: buildImageUrl(b.owner, b.id, b.image_at),
     date: b.published_at, views: b.views ?? 0, likes: likeCount(b) ?? 0, liked: liked.has(b.id),
   })), more: data.length > PAGE };
@@ -360,7 +360,7 @@ export async function listCommunityMessages(page = 0) {
   const names = await communityNames(rows.map(m => m.owner));
   return { items: rows.map(m => ({
     id: m.id, message: m.message, date: m.created_at, author: m.profiles?.username || '?', mine: m.owner === userId,
-    authorName: names.get(m.owner) || '',
+    authorName: names.get(m.owner) || (m.owner === userId ? details?.full_name : '') || m.profiles?.username || '?',
     avatar: avatarUrl(m.owner, m.profiles?.avatar_at),
     views: m.views ?? 0, likes: likeCount(m) ?? 0, liked: liked.has(m.id),
   })), more: data.length > PAGE };
