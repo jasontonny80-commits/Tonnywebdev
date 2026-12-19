@@ -50,13 +50,11 @@ async function applyOrientation(landscape) {
     } else {
       throw new Error('Orientation lock unavailable');
     }
-  } catch {
-    // CSS rotation fallback for browsers that do not permit orientation locking.
+  } catch (error) {
+    console.warn('Screen orientation lock unavailable; using the CSS fallback.', error);
+    // CSS fallback for browsers that do not permit orientation locking.
     const shouldRotate = landscape && innerHeight > innerWidth;
     document.body.classList.toggle('rotated', shouldRotate);
-    if (!landscape && screen.orientation?.unlock) {
-      try { screen.orientation.unlock(); } catch {}
-    }
   }
   requestAnimationFrame(() => requestAnimationFrame(() => {
     size();
