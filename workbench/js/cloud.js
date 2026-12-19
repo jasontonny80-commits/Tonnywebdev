@@ -278,7 +278,7 @@ export async function removeAvatar() {
 
 // ---------- likes and views ----------
 // Run supabase/community_engagement.sql once. Until then the lists below still work, without likes and views.
-const likeTable = kind => kind === 'build' ? ['build_likes', 'build_id'] : ['message_likes', 'message_id'];
+const likeTable = kind => kind === 'build' ? ['build_likes', 'build_id'] : ['community_likes', 'message_id'];
 async function likedIds(kind, ids) {
   if (!userId || !ids.length) return new Set();
   const [table, col] = likeTable(kind);
@@ -349,7 +349,7 @@ export async function listCommunityMessages(page = 0) {
   const from = page * PAGE;
   const run = cols => need().from('community_messages').select(cols)
     .order('created_at', { ascending: false }).range(from, from + PAGE);
-  const who = a => `profiles!community_messages_owner_fkey(${a})`, likes = 'likes:message_likes(count)';
+  const who = a => `profiles!community_messages_owner_fkey(${a})`, likes = 'likes:community_likes(count)';
   const { data, error } = await firstWorking(run, [
     `id,message,created_at,owner,views,${likes},${who('username,avatar_at')}`,
     `id,message,created_at,owner,views,${likes},${who('username')}`,

@@ -12,7 +12,7 @@ create table if not exists public.build_likes (
   created_at timestamptz not null default now(),
   primary key (build_id, user_id)
 );
-create table if not exists public.message_likes (
+create table if not exists public.community_likes (
   message_id bigint not null references public.community_messages (id) on delete cascade,
   user_id    uuid not null default auth.uid() references public.profiles (id) on delete cascade,
   created_at timestamptz not null default now(),
@@ -20,14 +20,14 @@ create table if not exists public.message_likes (
 );
 
 alter table public.build_likes   enable row level security;
-alter table public.message_likes enable row level security;
+alter table public.community_likes enable row level security;
 
 drop policy if exists "build likes read"    on public.build_likes;
 drop policy if exists "build likes insert"  on public.build_likes;
 drop policy if exists "build likes delete"  on public.build_likes;
-drop policy if exists "message likes read"   on public.message_likes;
-drop policy if exists "message likes insert" on public.message_likes;
-drop policy if exists "message likes delete" on public.message_likes;
+drop policy if exists "message likes read"   on public.community_likes;
+drop policy if exists "message likes insert" on public.community_likes;
+drop policy if exists "message likes delete" on public.community_likes;
 
 create policy "build likes read"   on public.build_likes for select to anon, authenticated using (true);
 create policy "build likes insert" on public.build_likes for insert to authenticated with check (
@@ -36,15 +36,15 @@ create policy "build likes insert" on public.build_likes for insert to authentic
 );
 create policy "build likes delete" on public.build_likes for delete to authenticated using (user_id = auth.uid());
 
-create policy "message likes read"   on public.message_likes for select to anon, authenticated using (true);
-create policy "message likes insert" on public.message_likes for insert to authenticated with check (user_id = auth.uid());
-create policy "message likes delete" on public.message_likes for delete to authenticated using (user_id = auth.uid());
+create policy "message likes read"   on public.community_likes for select to anon, authenticated using (true);
+create policy "message likes insert" on public.community_likes for insert to authenticated with check (user_id = auth.uid());
+create policy "message likes delete" on public.community_likes for delete to authenticated using (user_id = auth.uid());
 
-revoke all on public.build_likes, public.message_likes from anon, authenticated;
-grant select on public.build_likes, public.message_likes to anon, authenticated;
+revoke all on public.build_likes, public.community_likes from anon, authenticated;
+grant select on public.build_likes, public.community_likes to anon, authenticated;
 grant insert (build_id, user_id)   on public.build_likes   to authenticated;
-grant insert (message_id, user_id) on public.message_likes to authenticated;
-grant delete on public.build_likes, public.message_likes to authenticated;
+grant insert (message_id, user_id) on public.community_likes to authenticated;
+grant delete on public.build_likes, public.community_likes to authenticated;
 
 -- ============ Count views (the app sends each post at most once per device) ============
 create or replace function public.bump_views(kind text, ids text[]) returns void
