@@ -1,5 +1,6 @@
 // Entry point: wires everything together and runs the render loop.
 import * as THREE from 'three';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import './uiScale.js';
 import { camera, controls, renderer, scene } from './core.js';
 import { home, model } from './home.js';
@@ -18,6 +19,8 @@ import './barToggle.js';
 import './interaction.js';
 import './projects.js';
 import './tutorial.js';
+
+const NativeScreenOrientation = registerPlugin('ScreenOrientation');
 
 // ==================== Resize & animate ====================
 function size() {
@@ -43,7 +46,10 @@ async function applyOrientation(landscape) {
   btn.querySelector('span').textContent = landscape ? 'Landscape' : 'Portrait';
 
   try {
-    if (screen.orientation?.lock) {
+    if (Capacitor.isNativePlatform()) {
+      await NativeScreenOrientation.lock({ orientation: landscape ? 'landscape' : 'portrait' });
+      document.body.classList.remove('rotated');
+    } else if (screen.orientation?.lock) {
       if (landscape) await screen.orientation.lock('landscape');
       else await screen.orientation.lock('portrait');
       document.body.classList.remove('rotated');
