@@ -363,13 +363,19 @@ async function likedIds(kind, ids) {
   return new Set((data || []).map(r => r[col]));
 }
 export async function setLike(kind, id, on) {
-  if (!userId) throw new Error('Sign in to like posts.');
+  const client = need();
+  const { data: { user }, error: authError } = await client.auth.getUser();
+  if (authError) {
+    if (cloudOfflineError(authError)) throw new Error('Likes need an internet connection. This post remains saved for offline viewing.');
+    throw new Error('Could not verify your Supabase sign-in. Sign out and sign in again.');
+  }
+  if (!user) throw new Error('Your Supabase session has expired. Sign in again to like posts.');
   const [table, col] = likeTable(kind);
-  const q = need().from(table);
-  const { error } = on ? await q.insert({ [col]: id }) : await q.delete().eq(col, id).eq('user_id', userId);
+  const q = client.from(table);
+  const { error } = on ? await q.insert({ [col]: id, user_id: user.id }) : await q.delete().eq(col, id).eq('user_id', user.id);
   if (error && error.code !== '23505') {
     if (/row-level security|permission denied/i.test(error.message || '')) {
-      throw new Error('Supabase rejected this like. Run the latest workbench/supabase/community_engagement.sql again in the SQL Editor.');
+      throw new Error('Supabase rejected this like because of row-level security. Confirm that you are signed in and that the community_engagement.sql insert policy is installed.');
     }
     if (cloudOfflineError(error)) throw new Error('Likes need an internet connection. This post remains saved for offline viewing.');
     fail(error);                                           // 23505: already liked, nothing to do
