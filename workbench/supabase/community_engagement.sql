@@ -35,7 +35,10 @@ create policy "build likes insert" on public.build_likes for insert to authentic
   and exists (
     select 1 from public.builds b
     where b.id = build_id
-      and (b.owner = auth.uid() or (b.visibility = 'public' and not b.hidden))
+      and (
+        public.is_build_owner(b.id)
+        or (b.visibility = 'public' and not b.hidden)
+      )
   )
 );
 create policy "build likes delete" on public.build_likes for delete to authenticated using (user_id = auth.uid());

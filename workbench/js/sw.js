@@ -1,6 +1,6 @@
 // Service worker: lets the app install (PWA) and open offline.
 // Bump VERSION whenever you publish new files so phones drop the old cache.
-const VERSION = 'wb-v10';
+const VERSION = 'wb-v11';
 const SHELL = [
   'bench.jpg',
   'icon-192.png',
@@ -33,6 +33,7 @@ const SHELL = [
   'js/meter.js',
   'js/meterProp.js',
   'js/meterUI.js',
+  'js/offline.js',
   'js/parts/arduinoBoard.js',
   'js/parts/basic.js',
   'js/parts/bulbModel.js',
@@ -80,7 +81,23 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.hostname.endsWith('supabase.co')) return;          // sign-in, community and cloud data are never cached
+  if (url.hostname.endsWith('supabase.co')) {
+    if (!url.pathname.startsWith('/storage/v1/object/public/')) return; // Never cache auth or database responses.
+    e.respondWith((async () => {
+      const cache = await caches.open(VERSION);
+      const hit = await cache.match(req);
+      if (hit) {
+        fetch(req).then(res => { if (res.ok || res.type === 'opaque') cache.put(req, res); }).catch(() => {});
+        return hit;
+      }
+      try {
+        const res = await fetch(req);
+        if (res.ok || res.type === 'opaque') await cache.put(req, res.clone());
+        return res;
+      } catch { return Response.error(); }
+    })());
+    return;
+  }
 
   // Pages, scripts and styles: newest copy when online, cached copy when offline.
   if (url.origin === location.origin && (req.mode === 'navigate' || /\.(html|js|css|webmanifest|sql)$/.test(url.pathname))) {

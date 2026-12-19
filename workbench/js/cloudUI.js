@@ -1,7 +1,7 @@
 // Home-screen pieces for the cloud: account bar, per-save cloud actions, Shared with me, Community.
 // All text from other users goes in with textContent, never innerHTML.
 import {
-  addShare, cloudConfigured, cloudState, cloudUser, deleteBuild, fetchBuild, listCommunity, listCommunityMessages, recordViews, setLike, uploadAvatar, removeAvatar, postCommunityMessage, deleteCommunityMessage, listMine, listSent, listShared,
+  addShare, cloudConfigured, cloudOffline, cloudState, cloudUser, deleteBuild, fetchBuild, listCommunity, listCommunityMessages, recordViews, setLike, uploadAvatar, removeAvatar, postCommunityMessage, deleteCommunityMessage, listMine, listSent, listShared,
   listShares, removeShare, reportBuild, saveUsername, saveDetails, sendCode, setVisibility, signOut, uploadBuild, verifyCode, LEVELS, PLANS,
 } from './cloud.js';
 import { newId, readSaves, writeSaves } from './projects.js';
@@ -47,10 +47,15 @@ export function accountBar(parent, rerender) {
   const box = div('acct', parent);
   const note = t => { const p = document.createElement('p'); p.className = 'acct-text'; p.textContent = t; box.appendChild(p); };
 
+  const u = cloudUser();
+  if (cloudOffline()) {
+    note(u ? 'Offline mode: showing the profile saved on this device. Profile changes need an internet connection.' : 'You are offline. Sign in once while online to save this profile on this device.');
+    if (u) { profileCard(box, u, rerender, true); planCard(box, u); }
+    return;
+  }
   if (cloudState() === 'loading') return note('Connecting to the cloud…');
   if (cloudState() === 'offline') return note('Cloud is offline. Your saves still work on this device.');
 
-  const u = cloudUser();
   if (u && !u.username) return usernameCard(box, u, rerender);
   if (u) { profileCard(box, u, rerender); planCard(box, u); return; }
   authCard(box);
@@ -113,7 +118,7 @@ export function avatarEl(url, name, cls) {
   return sp;
 }
 
-function profileCard(box, u, rerender) {
+function profileCard(box, u, rerender, offline = false) {
   const card = div('profile-card', box);
   const head = div('profile-head', card);
   head.appendChild(avatarEl(u.avatar, u.name || u.username, 'profile-avatar'));
@@ -135,7 +140,12 @@ function profileCard(box, u, rerender) {
   const level = labelled(form, 'Level', levelSelect(u.level));
   const save = btn('Save profile', form, () => run(save, msg, async () => { await saveDetails({ name: name.value, level: level.value }); say(msg, 'Profile saved.', true); }), 'home-btn small');
   const act = div('profile-actions', card);
-  btn('Sign out', act, () => signOut());
+  const out = btn('Sign out', act, () => signOut());
+  if (offline) {
+    form.querySelectorAll('input, select, button').forEach(control => { control.disabled = true; });
+    pick.disabled = true; change.disabled = true; out.disabled = true;
+    photo.querySelectorAll('button').forEach(control => { control.disabled = true; });
+  }
 }
 
 function planCard(box, u) {
@@ -242,6 +252,7 @@ function caption(post, p, kind, msg) {
   };
   paint();
   like.onclick = async () => {
+    if (cloudOffline()) return say(msg, 'Likes need an internet connection. This post is saved for offline viewing.');
     if (!signedIn()) return say(msg, 'Sign in to like posts.');
     liked = !liked; count += liked ? 1 : -1; paint(); like.disabled = true;           // update the screen at once, undo if it fails
     try { await setLike(kind, p.id, liked); }
@@ -266,13 +277,13 @@ function remoteRow(list, b, { open, rerender, msg, canReport, showWho = true }) 
     saves.unshift({ id: newId(), name: `${r.name} (by @${b.author})`.slice(0, 80), data: r.data });
     writeSaves(saves); rerender();
   }));
-  if (b.mine) {
+  if (b.mine && !cloudOffline()) {
     const del = btn('Delete', row, () => run(del, msg, async () => {
       if (!confirm('Delete this build from the cloud? It disappears from the community for everyone. Your copy on this device stays.')) return;
       await deleteBuild(b.id); rerender();
     }));
   }
-  if (canReport && !b.mine) {
+  if (canReport && !b.mine && !cloudOffline()) {
     const rep = btn('Report', row, () => run(rep, msg, async () => {
       if (!signedIn()) throw new Error('Sign in to report a build.');
       const reason = prompt('What is wrong with this build? (spam, offensive, broken…)');
@@ -285,13 +296,15 @@ function remoteRow(list, b, { open, rerender, msg, canReport, showWho = true }) 
 function heading(parent, text) { const h = document.createElement('h2'); h.textContent = text; parent.appendChild(h); }
 
 export function sharedSection(parent, open, rerender) {
-  if (!ready() || !signedIn()) return;
+  if ((!ready() && !cloudOffline()) || !signedIn()) return;
   heading(parent, 'Received');
   const list = div('saves', parent), msg = div('cloud-msg', parent);
   const info = t => { const p = document.createElement('p'); p.className = 'home-empty'; p.textContent = t; list.replaceChildren(p); };
   info('Loading…');
   listShared().then(items => {
-    if (!items.length) return info('Nothing has been shared with you yet.');
+    if (!items.length) return info(cloudOffline()
+      ? 'No received builds are saved on this device yet. Connect once to download them for offline viewing.'
+      : 'Nothing has been shared with you yet.');
     list.replaceChildren();
     items.forEach(b => remoteRow(list, b, { open, rerender, msg, canReport: true }));
   }).catch(e => info(e.message));
@@ -302,24 +315,29 @@ export function communitySection(parent, open, rerender, withHeading = true) {
   if (withHeading) heading(parent, 'Community');
   const list = div('saves', parent), msg = div('cloud-msg', parent), more = div('home-actions', parent);
   const info = t => { const p = document.createElement('p'); p.className = 'home-empty'; p.textContent = t; list.replaceChildren(p); };
-  if (cloudState() === 'loading') return info('Loading…');
-  if (cloudState() !== 'ready') return info('The community needs an internet connection.');
-  if (signedIn()) {
+  if (cloudState() === 'loading' && !cloudOffline()) return info('Loading…');
+  if (cloudState() !== 'ready' && !cloudOffline()) return info('The community needs an internet connection.');
+  if (signedIn() && !cloudOffline()) {
     const composer = div('community-composer', parent);
     const input = document.createElement('textarea'); input.className = 'cloud-input'; input.placeholder = 'Share an update, ask a question or describe a project…'; input.maxLength = 500; input.rows = 3; composer.appendChild(input);
     const send = btn('Post message', composer, () => run(send, msg, async () => { await postCommunityMessage(input.value); input.value = ''; await load(true); say(msg, 'Your message was posted.', true); }), 'home-btn small');
     const hint = document.createElement('p'); hint.className = 'acct-text'; hint.textContent = 'You can also publish a complete project from My bench.'; composer.appendChild(hint);
   } else {
     const prompt = div('community-signin', parent);
-    const p = document.createElement('p'); p.className = 'home-empty'; p.textContent = 'You are not signed in. Sign in now to post a message or publish a project.'; prompt.appendChild(p);
-    btn('Sign in now', prompt, () => { document.querySelector('[data-page=account]')?.click(); }, 'home-btn small');
+    const p = document.createElement('p'); p.className = 'home-empty'; p.textContent = cloudOffline()
+      ? 'Offline mode: showing community posts saved on this device. Posting and liking need an internet connection.'
+      : 'You are not signed in. Sign in now to post a message or publish a project.';
+    prompt.appendChild(p);
+    if (!cloudOffline()) btn('Sign in now', prompt, () => { document.querySelector('[data-page=account]')?.click(); }, 'home-btn small');
   }
   let page = 0, messagePage = 0;
   const load = async (reset = false) => {
     if (reset) { page = 0; messagePage = 0; }
     const [projects, messages] = await Promise.all([listCommunity(page), listCommunityMessages(messagePage)]);
     if (page === 0 && messagePage === 0) list.replaceChildren();
-    if (!projects.items.length && !messages.items.length && page === 0 && messagePage === 0) info('No community messages or projects so far. Click to add a message, or publish a project from My bench.');
+    if (!projects.items.length && !messages.items.length && page === 0 && messagePage === 0) info(cloudOffline()
+      ? 'No saved community posts yet. Connect to the internet once to download the current posts.'
+      : 'No community messages or projects so far. Click to add a message, or publish a project from My bench.');
     messages.items.forEach(m => {
       const post = div('post', list), row = div('save-row community-message', post);
       const body = document.createElement('p'); body.className = 'community-message-text'; body.textContent = m.message; row.appendChild(body);
@@ -340,14 +358,16 @@ export function communitySection(parent, open, rerender, withHeading = true) {
 }
 
 export function sentSection(parent, open) {
-  if (!ready() || !signedIn()) return;
+  if ((!ready() && !cloudOffline()) || !signedIn()) return;
   heading(parent, 'Sent');
   const list = div('saves', parent), msg = div('cloud-msg', parent);
   const owner = cloudUser();
   const info = t => { const p = document.createElement('p'); p.className = 'home-empty'; p.textContent = t; list.replaceChildren(p); };
   info('Loading…');
   const draw = items => {
-    if (!items.length) return info('You have not shared any build yet. Upload one in My bench, then tap Share.');
+    if (!items.length) return info(cloudOffline()
+      ? 'No sent builds are saved on this device yet. Connect once to download them.'
+      : 'You have not shared any build yet. Upload one in My bench, then tap Share.');
     list.replaceChildren();
     items.forEach(b => {
       const item = div('save-item', list), row = div('save-row', item);
@@ -361,6 +381,7 @@ export function sentSection(parent, open) {
       b.to.forEach(r => {
         const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = '@' + r.username + ' ';
         const x = btn('✕', chip, () => run(x, msg, async () => { await removeShare(b.id, r.userId); b.to = b.to.filter(t => t !== r); draw(items.filter(i => i.to.length)); }), 'chip-x');
+        x.disabled = cloudOffline();
         x.setAttribute('aria-label', 'Stop sharing with ' + r.username);
         to.appendChild(chip);
       });
