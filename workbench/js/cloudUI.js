@@ -342,6 +342,7 @@ export function sentSection(parent, open) {
   if (!ready() || !signedIn()) return;
   heading(parent, 'Sent');
   const list = div('saves', parent), msg = div('cloud-msg', parent);
+  const owner = cloudUser();
   const info = t => { const p = document.createElement('p'); p.className = 'home-empty'; p.textContent = t; list.replaceChildren(p); };
   info('Loading…');
   const draw = items => {
@@ -350,6 +351,10 @@ export function sentSection(parent, open) {
     items.forEach(b => {
       const item = div('save-item', list), row = div('save-row', item);
       const load = btn(b.name, row, () => run(load, msg, async () => { const r = await fetchBuild(b.id); open(r.data); }), 'save-load');
+      const byline = div('post-caption', item);
+      byline.appendChild(avatarEl(owner.avatar, owner.name || owner.username, 'avatar-sm'));
+      if (owner.name) { const name = document.createElement('span'); name.className = 'post-name'; name.textContent = owner.name; byline.appendChild(name); }
+      const username = document.createElement('span'); username.className = 'post-by'; username.textContent = '@' + owner.username; byline.appendChild(username);
       const to = div('cloud-row', item);
       const label = document.createElement('span'); label.className = 'acct-text'; label.textContent = 'Shared with'; to.appendChild(label);
       b.to.forEach(r => {

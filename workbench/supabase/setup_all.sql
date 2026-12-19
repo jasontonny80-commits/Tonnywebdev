@@ -244,7 +244,11 @@ drop policy if exists "message likes delete" on public.community_likes;
 create policy "build likes read"   on public.build_likes for select to anon, authenticated using (true);
 create policy "build likes insert" on public.build_likes for insert to authenticated with check (
   user_id = auth.uid()
-  and exists (select 1 from public.builds b where b.id = build_id and b.visibility = 'public' and not b.hidden)
+  and exists (
+    select 1 from public.builds b
+    where b.id = build_id
+      and (b.owner = auth.uid() or (b.visibility = 'public' and not b.hidden))
+  )
 );
 create policy "build likes delete" on public.build_likes for delete to authenticated using (user_id = auth.uid());
 
