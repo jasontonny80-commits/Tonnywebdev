@@ -720,3 +720,15 @@ body.rotated #tutorial { position: absolute; }
 #home .plan-badge { padding: 4px 10px; border-radius: 999px; background: #14532d; color: #86efac; font-size: 12px; font-weight: 700; }
 #home .plan-list { margin: 10px 0 0; padding-left: 18px; color: #cbd5e1; font-size: 13px; line-height: 1.6; }
 #home .plan-soon { margin: 10px 0 0; color: #94a3b8; font-size: 12px; }
+
+/* ===== My bench: saved builds as cards ===== */
+#home article.save-card { display: block; margin: 0 0 12px; padding: 14px; border: 1px solid #1d3a6b; border-radius: 14px; background: linear-gradient(160deg, #0e2142, #0b1428); box-shadow: 0 4px 0 #05080f, 0 8px 16px #0006; text-align: left; }
+#home .save-name { margin: 0 0 4px; font-size: 17px; line-height: 1.3; color: #f8fafc; overflow-wrap: anywhere; }
+#home .save-desc { margin: 0 0 10px; color: #cbd5e1; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+#home div.save-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#home .save-card .save-open { flex: 1 1 90px; margin: 0; padding: 10px 14px; border: 0; border-radius: 10px; background: linear-gradient(180deg, #22a55a, #15803d); box-shadow: none; color: #fff; font-size: 14px; font-weight: 600; text-align: center; cursor: pointer; }
+#home .save-card .save-act { flex: none; margin: 0; padding: 10px 14px; border-radius: 10px; box-shadow: none; }
+#home .save-card input.cloud-input, #home .save-card textarea.cloud-input { display: block; width: 100%; flex: none; box-sizing: border-box; margin: 0 0 8px; }
+#home .save-card textarea.cloud-input { resize: vertical; min-height: 64px; font-family: inherit; }
+#home .save-card div.cloud-row { padding-top: 10px; margin: 10px 0 0; border-top: 1px solid #1f2a3d; }
+#back-toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 2000; padding: 10px 16px; border-radius: 999px; background: #0b1428ee; border: 1px solid #1d4ed8; color: #e2e8f0; font-size: 13px; pointer-events: none; }
