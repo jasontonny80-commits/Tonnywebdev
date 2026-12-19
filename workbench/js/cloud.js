@@ -1,309 +1,251 @@
-// Home-screen pieces for the cloud: account bar, per-save cloud actions, Shared with me, Community.
-// All text from other users goes in with textContent, never innerHTML.
-import {
-  addShare, cloudConfigured, cloudState, cloudUser, deleteBuild, fetchBuild, listCommunity, listCommunityMessages, postCommunityMessage, deleteCommunityMessage, listMine, listSent, listShared,
-  listShares, removeShare, reportBuild, saveUsername, saveDetails, sendCode, setVisibility, signOut, uploadBuild, verifyCode, LEVELS, PLANS,
-} from './cloud.js';
-import { newId, readSaves, writeSaves } from './projects.js';
-import { el } from './ui.js';
+// Cloud layer: Supabase email sign-in, usernames, build upload, sharing, community feed, reports.
+// Everything here is optional. If config.js is empty or the library cannot load, the app stays local-only.
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from './config.js';
 
-const div = (cls, parent) => { const d = document.createElement('div'); d.className = cls; parent?.appendChild(d); return d; };
-const btn = (text, parent, fn, cls = 'save-act') => { const b = el('button', text, parent, fn); b.type = 'button'; b.className = cls; return b; };
-function field(parent, type, placeholder, extra = {}) {
-  const i = document.createElement('input');
-  Object.assign(i, { type, placeholder, className: 'cloud-input', autocomplete: 'off', autocapitalize: 'off', spellcheck: false }, extra);
-  parent.appendChild(i);
-  return i;
-}
-const say = (msg, text, ok = false) => { msg.textContent = text; msg.className = 'cloud-msg' + (ok ? ' ok' : text ? ' err' : ''); };
-// Run an async action: disable the button, show any error in msg.
-async function run(b, msg, fn) {
-  b.disabled = true; say(msg, '');
-  try { await fn(); } catch (e) { say(msg, e.message || 'Something went wrong.'); }
-  finally { b.disabled = false; }
-}
-const ready = () => cloudConfigured && cloudState() === 'ready';
-const signedIn = () => { const u = cloudUser(); return !!(u && u.username); };
+const SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
+export const cloudConfigured = /^https:\/\//.test(SUPABASE_URL) && SUPABASE_ANON_KEY.length > 20;
+export const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
+export const LEVELS = [['beginner', 'Beginner'], ['intermediate', 'Intermediate'], ['master', 'Master']];
+export const PLANS = { free: { name: 'Free', perks: ['Save builds on this device', 'Up to 50 cloud backups', 'Share with chosen people', 'Publish to the community'] } };
+const PAGE = 10;
 
-// ---------- account: sign in / create account, profile, plan ----------
-// A labelled form field (label on top, optional hint underneath).
-function labelled(parent, text, control, hint) {
-  const l = document.createElement('label'); l.className = 'fld';
-  const t = document.createElement('span'); t.textContent = text; l.appendChild(t);
-  l.appendChild(control);
-  if (hint) { const h = document.createElement('small'); h.textContent = hint; l.appendChild(h); }
-  parent.appendChild(l);
-  return control;
-}
-function levelSelect(value) {
-  const sel = document.createElement('select'); sel.className = 'cloud-input';
-  LEVELS.forEach(([v, label]) => { const o = document.createElement('option'); o.value = v; o.textContent = label; sel.appendChild(o); });
-  sel.value = value;
-  return sel;
-}
+let sb = null, status = cloudConfigured ? 'loading' : 'off';   // 'off' | 'loading' | 'ready' | 'offline'
+let userId = null, email = null, profile = null, details = null, seen;
+let starting = null;
+const subs = new Set();
 
-export function accountBar(parent, rerender) {
-  if (!cloudConfigured) return;
-  const box = div('acct', parent);
-  const note = t => { const p = document.createElement('p'); p.className = 'acct-text'; p.textContent = t; box.appendChild(p); };
+export const cloudState = () => status;
+export const cloudUser = () => userId ? {
+  id: userId, email, username: profile?.username || null,
+  name: details?.full_name || '', level: details?.level || 'beginner', plan: details?.plan || 'free',
+} : null;
+export const onCloudChange = fn => { subs.add(fn); return () => subs.delete(fn); };
+const emit = () => subs.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
 
-  if (cloudState() === 'loading') return note('Connecting to the cloud…');
-  if (cloudState() === 'offline') return note('Cloud is offline. Your saves still work on this device.');
-
-  const u = cloudUser();
-  if (u && !u.username) return usernameCard(box, u, rerender);
-  if (u) { profileCard(box, u, rerender); planCard(box, u); return; }
-  authCard(box);
+// ---------- start-up ----------
+export function initCloud() {
+  if (!cloudConfigured) return Promise.resolve(false);
+  return starting ||= (async () => {
+    try {
+      const { createClient } = await import(SDK);
+      sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+      // Never await other Supabase calls inside this callback (it can deadlock), so defer.
+      sb.auth.onAuthStateChange((_event, session) => setTimeout(() => setSession(session), 0));
+      const { data } = await sb.auth.getSession();
+      status = 'ready';
+      await setSession(data.session);
+      emit();
+      return true;
+    } catch (e) {
+      console.warn('Cloud unavailable:', e);
+      sb = null; status = 'offline'; emit();
+      return false;
+    }
+  })();
 }
 
-// signed in but no username yet (older accounts, or the sign-up link was opened on another device)
-function usernameCard(box, u, rerender) {
-  const card = div('auth-card', box), msg = div('cloud-msg', card);
-  const p = document.createElement('p'); p.className = 'acct-text'; p.textContent = 'One more step. Choose a username. It is shown on your community posts and shared builds, never your email.'; card.insertBefore(p, msg);
-  const name = labelled(card, 'Username', field(card, 'text', 'e.g. circuit_fan', { maxLength: 20 }), '3 to 20 letters, numbers or underscores.');
-  const go = btn('Save username', card, () => run(go, msg, async () => { await saveUsername(name.value); rerender(); }), 'home-btn small');
-  btn('Sign out', card, () => signOut());
-  card.appendChild(msg);
+async function setSession(session) {
+  const id = session?.user?.id || null;
+  if (id === seen) return;                       // token refreshes and tab focus events change nothing
+  seen = id; userId = id; email = session?.user?.email || null; profile = null; details = null;
+  if (id) {
+    const { data } = await sb.from('profiles').select('id,username').eq('id', id).maybeSingle();
+    profile = data;
+    // New account: the username typed on the sign-up form travels in the sign-in link's metadata.
+    const wanted = session.user.user_metadata?.username;
+    if (!profile && wanted) { try { await saveUsername(wanted, true); } catch (e) { console.warn('Username not saved yet:', e.message); } }
+    if (profile) await loadDetails();
+  }
+  emit();
+}
+async function loadDetails() {
+  const { data } = await sb.from('profile_details').select('full_name,level,plan').eq('id', userId).maybeSingle();
+  details = data;                                // null until the first save: defaults apply (Beginner, Free)
 }
 
-// signed out: Sign in (email) or Create account (username + email)
-function authCard(box) {
-  const card = div('auth-card', box);
-  let mode = 'signin';
-  const draw = () => {
-    card.replaceChildren();
-    const tabs = div('auth-tabs', card);
-    [['signin', 'Sign in'], ['signup', 'Create account']].forEach(([m, label]) => {
-      const b = btn(label, tabs, () => { mode = m; draw(); }, 'auth-tab' + (mode === m ? ' on' : ''));
-      b.setAttribute('aria-pressed', String(mode === m));
-    });
-    const msg = div('cloud-msg', card);
-    const intro = document.createElement('p'); intro.className = 'acct-text';
-    intro.textContent = mode === 'signup'
-      ? 'Pick a username (shown in the community and on shared builds) and enter your email. We email you a sign-in link, no password needed.'
-      : 'Enter your email and we will send you a sign-in link.';
-    card.insertBefore(intro, msg);
-    const user = mode === 'signup' ? labelled(card, 'Username', field(card, 'text', 'e.g. circuit_fan', { maxLength: 20 }), 'This is what other people see. Your email stays private.') : null;
-    const mail = labelled(card, 'Email', field(card, 'email', 'you@example.com', { inputMode: 'email', autocomplete: 'email' }));
-    const go = btn(mode === 'signup' ? 'Create account' : 'Email me a link', card, () => run(go, msg, async () => {
-      await sendCode(mail.value, user ? { username: user.value } : null); askCode(mail.value);
-    }), 'home-btn small');
-    card.appendChild(msg);
-  };
-  const askCode = addr => {
-    card.replaceChildren();
-    const msg = div('cloud-msg', card);
-    const p = document.createElement('p'); p.className = 'acct-text'; p.textContent = `We emailed ${addr}. Tap the link in it, or type the code if the email shows one.`; card.insertBefore(p, msg);
-    const code = labelled(card, 'Code', field(card, 'text', 'code', { inputMode: 'numeric', maxLength: 10 }));
-    const go = btn('Verify', card, () => run(go, msg, async () => { await verifyCode(addr, code.value); }), 'home-btn small');
-    btn('Use another email', card, draw);
-    card.appendChild(msg);
-  };
-  draw();
+// ---------- helpers ----------
+const need = () => { if (!sb) throw new Error('The cloud is not reachable right now.'); return sb; };
+function fail(error) {
+  if (!error) return;
+  const m = error.message || String(error);
+  if (error.code === '23503') throw new Error('Pick a username first.');
+  if (/row-level security/i.test(m)) throw new Error('You do not have permission to do that.');
+  if (/failed to fetch|networkerror/i.test(m)) throw new Error('Could not reach the cloud. Check your connection.');
+  throw new Error(m);
 }
 
-function profileCard(box, u, rerender) {
-  const card = div('profile-card', box);
-  const head = div('profile-head', card);
-  const av = document.createElement('span'); av.className = 'profile-avatar'; av.textContent = (u.name || u.username)[0].toUpperCase(); head.appendChild(av);
-  const id = div('profile-id', head);
-  const b = document.createElement('b'); b.textContent = u.name || '@' + u.username; id.appendChild(b);
-  const sub = document.createElement('span'); sub.textContent = u.name ? '@' + u.username : 'Add your name below'; id.appendChild(sub);
-
-  const form = document.createElement('div'); form.style.display = 'block'; card.appendChild(form);
-  const msg = div('cloud-msg', card);
-  const name = labelled(form, 'Name', field(form, 'text', 'Your name', { maxLength: 60, value: u.name, autocomplete: 'name', autocapitalize: 'words' }), 'Only you can see this.');
-  labelled(form, 'Username', field(form, 'text', '', { value: '@' + u.username, readOnly: true }), 'Shown in the community and on builds you share.');
-  labelled(form, 'Email', field(form, 'email', '', { value: u.email || '', readOnly: true }), 'Private. Used only to sign you in.');
-  const level = labelled(form, 'Level', levelSelect(u.level));
-  const save = btn('Save profile', form, () => run(save, msg, async () => { await saveDetails({ name: name.value, level: level.value }); say(msg, 'Profile saved.', true); }), 'home-btn small');
-  const act = div('profile-actions', card);
-  btn('Sign out', act, () => signOut());
+// Reject anything that is not shaped like a saved build before it reaches restore().
+export function validBuild(d) {
+  if (!d || !Array.isArray(d.parts) || !Array.isArray(d.wires) || typeof d.code !== 'string') return false;
+  if (d.parts.length > 300 || d.wires.length > 600 || d.code.length > 20000) return false;
+  if (!d.parts.every(p => p && typeof p.t === 'string' && p.t.length <= 24 && Number.isFinite(p.x) && Number.isFinite(p.z))) return false;
+  const n = d.parts.length;
+  return d.wires.every(w => Array.isArray(w) && w.length === 2 && w.every(e => Array.isArray(e) && Number.isInteger(e[0]) && e[0] >= -1 && e[0] < n));
 }
 
-function planCard(box, u) {
-  const plan = PLANS[u.plan] || PLANS.free;
-  const card = div('plan-card', box);
-  const h = document.createElement('h3'); h.textContent = 'Your plan'; card.appendChild(h);
-  const row = div('plan-row', card);
-  const n = document.createElement('span'); n.className = 'plan-name'; n.textContent = plan.name; row.appendChild(n);
-  const badge = document.createElement('span'); badge.className = 'plan-badge'; badge.textContent = 'Current plan'; row.appendChild(badge);
-  const ul = document.createElement('ul'); ul.className = 'plan-list';
-  plan.perks.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
-  card.appendChild(ul);
-  const soon = document.createElement('p'); soon.className = 'plan-soon'; soon.textContent = 'The Free plan is the only plan for now. More plans may come later.'; card.appendChild(soon);
+// ---------- sign-in (email only) ----------
+export const cleanUsername = n => String(n || '').trim().toLowerCase().replace(/^@/, '');
+export async function usernameFree(name) {
+  const { data, error } = await need().from('profiles').select('id').eq('username', name).maybeSingle();
+  fail(error);
+  return !data;
+}
+// signup = { username } when creating an account; omit it to sign in to an existing one.
+export async function sendCode(addr, signup = null) {
+  addr = addr.trim();
+  if (!/^\S+@\S+\.\S+$/.test(addr)) throw new Error('Enter a valid email address.');
+  const options = { emailRedirectTo: location.origin + location.pathname };
+  if (signup) {
+    const name = cleanUsername(signup.username);
+    if (!USERNAME_RE.test(name)) throw new Error('Username: 3 to 20 letters, numbers or underscores.');
+    if (!(await usernameFree(name))) throw new Error('That username is taken.');
+    options.data = { username: name };
+  }
+  const { error } = await need().auth.signInWithOtp({ email: addr, options });
+  fail(error);
+}
+export async function verifyCode(addr, token) {
+  const { error } = await need().auth.verifyOtp({ email: addr.trim(), token: token.trim(), type: 'email' });
+  fail(error);
+}
+export async function signOut() { await need().auth.signOut(); }
+
+export async function saveUsername(name, quiet = false) {
+  name = cleanUsername(name);
+  if (!USERNAME_RE.test(name)) throw new Error('Use 3 to 20 letters, numbers or underscores.');
+  const s = need();
+  const { error } = profile
+    ? await s.from('profiles').update({ username: name }).eq('id', userId)
+    : await s.from('profiles').insert({ id: userId, username: name });
+  if (error?.code === '23505') throw new Error('That username is taken.');
+  fail(error);
+  profile = { id: userId, username: name };
+  if (!quiet) emit();
 }
 
-// ---------- cloud actions under each local save ----------
-export function attachCloud(saves, items, rerender) {
-  if (!ready() || !signedIn()) return;
-  const draw = [];
-  items.forEach(({ save, item }) => {
-    const row = div('cloud-row', item), panel = div('share-panel hidden', item), msg = div('cloud-msg', item);
-    const paint = () => {
-      row.replaceChildren();
-      const chip = document.createElement('span'); chip.className = 'chip';
-      chip.textContent = !save.cloudId ? 'Local only' : save.cloudHidden ? 'Hidden by moderation' : save.cloudVis === 'public' ? '☁ Public' : '☁ Private';
-      row.appendChild(chip);
-      const store = v => { Object.assign(save, v); writeSaves(saves); paint(); };
+// Name and level are private to the owner. The plan is set by the server, never by the app.
+export async function saveDetails({ name, level }) {
+  name = String(name || '').trim().slice(0, 60);
+  if (!LEVELS.some(([v]) => v === level)) throw new Error('Pick a level.');
+  if (!profile) throw new Error('Pick a username first.');
+  const row = { id: userId, full_name: name, level };
+  const { error } = details
+    ? await need().from('profile_details').update({ full_name: name, level }).eq('id', userId)
+    : await need().from('profile_details').insert(row);
+  fail(error);
+  details = { ...(details || { plan: 'free' }), full_name: name, level };
+  emit();
+}
 
-      if (!save.cloudId) {
-        const up = btn('Upload', row, () => run(up, msg, async () => {
-          const r = await uploadBuild(save); store({ cloudId: r.id, cloudVis: r.visibility, cloudHidden: r.hidden }); say(msg, 'Uploaded as private.', true);
-        }));
-        return;
-      }
-      const upd = btn('Update cloud', row, () => run(upd, msg, async () => {
-        const r = await uploadBuild(save); store({ cloudId: r.id, cloudVis: r.visibility, cloudHidden: r.hidden }); say(msg, 'Cloud copy updated.', true);
-      }));
-      const pub = save.cloudVis === 'public';
-      const vis = btn(pub ? 'Unpublish' : 'Publish', row, () => run(vis, msg, async () => {
-        if (!pub && !confirm('Anyone can see and copy this build, and your username is shown. Publish it?')) return;
-        const r = await setVisibility(save.cloudId, pub ? 'private' : 'public'); store({ cloudVis: r.visibility, cloudHidden: r.hidden });
-      }));
-      btn('Share…', row, () => { panel.classList.toggle('hidden'); if (!panel.classList.contains('hidden')) sharePanel(panel, save.cloudId, msg); });
-      const del = btn('Delete from cloud', row, () => run(del, msg, async () => {
-        if (!confirm('Delete the cloud copy? Your copy on this device stays.')) return;
-        await deleteBuild(save.cloudId); store({ cloudId: undefined, cloudVis: undefined, cloudHidden: undefined }); panel.classList.add('hidden');
-      }));
-    };
-    draw.push(paint); paint();
+// ---------- my builds ----------
+export async function uploadBuild(save) {
+  const s = need();
+  if (!validBuild(save.data)) throw new Error('This save looks damaged and cannot be uploaded.');
+  const name = save.name.slice(0, 80);
+  if (save.cloudId) {
+    const { data, error } = await s.from('builds').update({ name, data: save.data }).eq('id', save.cloudId).select('id,visibility,hidden');
+    fail(error);
+    if (data.length) return data[0];            // otherwise the cloud copy was deleted elsewhere: upload anew
+  }
+  const { data, error } = await s.from('builds').insert({ name, data: save.data }).select('id,visibility,hidden').single();
+  fail(error);
+  return data;
+}
+export async function setVisibility(id, visibility) {
+  const { data, error } = await need().from('builds').update({ visibility }).eq('id', id).select('id,visibility,hidden').single();
+  fail(error);
+  return data;
+}
+export async function deleteBuild(id) {
+  const { error } = await need().from('builds').delete().eq('id', id);
+  fail(error);
+}
+export async function listMine() {
+  const { data, error } = await need().from('builds').select('id,visibility,hidden').eq('owner', userId);
+  fail(error);
+  return data;
+}
+
+// ---------- shared with me and community ----------
+export async function listShared() {
+  const { data, error } = await need().from('build_shares')
+    .select('created_at, builds(id,name,profiles!builds_owner_fkey(username))').eq('user_id', userId).order('created_at', { ascending: false });
+  fail(error);
+  return data.filter(r => r.builds).map(r => ({ id: r.builds.id, name: r.builds.name, author: r.builds.profiles?.username || '?' }));
+}
+export async function listSent() {
+  const { data, error } = await need().from('build_shares')
+    .select('build_id,user_id,builds!inner(name,owner),profiles(username)').eq('builds.owner', userId);
+  fail(error);
+  const by = new Map();
+  data.forEach(r => {
+    const e = by.get(r.build_id) || { id: r.build_id, name: r.builds.name, to: [] };
+    e.to.push({ userId: r.user_id, username: r.profiles?.username || '?' });
+    by.set(r.build_id, e);
   });
-
-  // Reconcile with the server: pick up visibility changes and cloud copies deleted elsewhere.
-  if (!saves.some(s => s.cloudId)) return;
-  listMine().then(mine => {
-    let changed = false;
-    saves.forEach(s => {
-      if (!s.cloudId) return;
-      const m = mine.find(b => b.id === s.cloudId);
-      const next = m ? { cloudVis: m.visibility, cloudHidden: m.hidden } : { cloudId: undefined, cloudVis: undefined, cloudHidden: undefined };
-      if (Object.keys(next).some(k => s[k] !== next[k])) { Object.assign(s, next); changed = true; }
-    });
-    if (changed) { writeSaves(saves); draw.forEach(f => f()); }
-  }).catch(() => {});
+  return [...by.values()];
+}
+export async function listCommunity(page) {
+  const from = page * PAGE;
+  const { data, error } = await need().from('builds')
+    .select('id,name,owner,profiles!builds_owner_fkey(username)').eq('visibility', 'public').eq('hidden', false)
+    .order('published_at', { ascending: false }).range(from, from + PAGE);   // one extra row tells us whether another page exists
+  fail(error);
+  return { items: data.slice(0, PAGE).map(b => ({ id: b.id, name: b.name, author: b.profiles?.username || '?', mine: b.owner === userId })), more: data.length > PAGE };
+}
+export async function fetchBuild(id) {
+  const { data, error } = await need().from('builds').select('name,data,profiles!builds_owner_fkey(username)').eq('id', id).single();
+  fail(error);
+  if (!validBuild(data.data)) throw new Error('This build looks damaged.');
+  return { name: data.name, data: data.data, author: data.profiles?.username };
 }
 
-function sharePanel(panel, buildId, msg) {
-  panel.replaceChildren();
-  const form = div('share-form', panel), list = div('share-list', panel);
-  const name = field(form, 'text', 'username to share with', { maxLength: 21 });
-  const add = btn('Add', form, () => run(add, msg, async () => { await addShare(buildId, name.value); name.value = ''; await refresh(); }));
-  const refresh = async () => {
-    const rows = await listShares(buildId);
-    list.replaceChildren();
-    if (!rows.length) { const p = document.createElement('span'); p.className = 'acct-text'; p.textContent = 'Not shared with anyone yet.'; list.appendChild(p); }
-    rows.forEach(r => {
-      const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = '@' + r.username + ' ';
-      const x = btn('✕', chip, () => run(x, msg, async () => { await removeShare(buildId, r.userId); await refresh(); }), 'chip-x');
-      x.setAttribute('aria-label', 'Stop sharing with ' + r.username);
-      list.appendChild(chip);
-    });
-  };
-  refresh().catch(e => say(msg, e.message));
+// ---------- sharing ----------
+export async function listShares(buildId) {
+  const { data, error } = await need().from('build_shares').select('user_id,profiles(username)').eq('build_id', buildId);
+  fail(error);
+  return data.map(r => ({ userId: r.user_id, username: r.profiles?.username || '?' }));
+}
+export async function addShare(buildId, username) {
+  const name = username.trim().toLowerCase().replace(/^@/, '');
+  if (!USERNAME_RE.test(name)) throw new Error('That is not a valid username.');
+  const s = need();
+  const { data: p, error: e1 } = await s.from('profiles').select('id').eq('username', name).maybeSingle();
+  fail(e1);
+  if (!p) throw new Error(`No user called @${name}.`);
+  const { error } = await s.from('build_shares').insert({ build_id: buildId, user_id: p.id });
+  if (error?.code === '23505') throw new Error(`Already shared with @${name}.`);
+  fail(error);
+}
+export async function removeShare(buildId, uid) {
+  const { error } = await need().from('build_shares').delete().eq('build_id', buildId).eq('user_id', uid);
+  fail(error);
 }
 
-// ---------- Shared with me and Community ----------
-// open(data) loads a build onto the board; rerender() redraws the home screen.
-function remoteRow(list, b, { open, rerender, msg, canReport }) {
-  const row = div('save-row', list);
-  const load = btn(b.name, row, () => run(load, msg, async () => { const r = await fetchBuild(b.id); open(r.data); }), 'save-load');
-  const who = document.createElement('span'); who.className = 'who'; who.textContent = '@' + b.author; row.appendChild(who);
-  const copy = btn('Save a copy', row, () => run(copy, msg, async () => {
-    const r = await fetchBuild(b.id);
-    const saves = readSaves();
-    saves.unshift({ id: newId(), name: `${r.name} (by @${b.author})`.slice(0, 80), data: r.data });
-    writeSaves(saves); rerender();
-  }));
-  if (b.mine) {
-    const del = btn('Delete', row, () => run(del, msg, async () => {
-      if (!confirm('Delete this build from the cloud? It disappears from the community for everyone. Your copy on this device stays.')) return;
-      await deleteBuild(b.id); rerender();
-    }));
-  }
-  if (canReport && !b.mine) {
-    const rep = btn('Report', row, () => run(rep, msg, async () => {
-      if (!signedIn()) throw new Error('Sign in to report a build.');
-      const reason = prompt('What is wrong with this build? (spam, offensive, broken…)');
-      if (reason === null) return;
-      await reportBuild(b.id, reason); say(msg, 'Thanks, your report was sent.', true);
-    }));
-  }
+// ---------- reports ----------
+export async function reportBuild(buildId, reason) {
+  const { error } = await need().from('reports').insert({ build_id: buildId, reason: (reason || '').slice(0, 300) });
+  if (error?.code === '23505') throw new Error('You already reported this build.');
+  fail(error);
 }
 
-function heading(parent, text) { const h = document.createElement('h2'); h.textContent = text; parent.appendChild(h); }
 
-export function sharedSection(parent, open, rerender) {
-  if (!ready() || !signedIn()) return;
-  heading(parent, 'Received');
-  const list = div('saves', parent), msg = div('cloud-msg', parent);
-  const info = t => { const p = document.createElement('p'); p.className = 'home-empty'; p.textContent = t; list.replaceChildren(p); };
-  info('Loading…');
-  listShared().then(items => {
-    if (!items.length) return info('Nothing has been shared with you yet.');
-    list.replaceChildren();
-    items.forEach(b => remoteRow(list, b, { open, rerender, msg, canReport: true }));
-  }).catch(e => info(e.message));
+// ---------- community messages ----------
+export async function listCommunityMessages(page = 0) {
+  const from = page * PAGE;
+  const { data, error } = await need().from('community_messages')
+    .select('id,message,created_at,owner,profiles(username)')
+    .order('created_at', { ascending: false }).range(from, from + PAGE);
+  fail(error);
+  return { items: data.slice(0, PAGE).map(m => ({ id: m.id, message: m.message, createdAt: m.created_at, author: m.profiles?.username || '?', mine: m.owner === userId })), more: data.length > PAGE };
 }
-
-export function communitySection(parent, open, rerender, withHeading = true) {
-  if (!cloudConfigured) return;
-  if (withHeading) heading(parent, 'Community');
-  const list = div('saves', parent), msg = div('cloud-msg', parent), more = div('home-actions', parent);
-  const info = t => { const p = document.createElement('p'); p.className = 'home-empty'; p.textContent = t; list.replaceChildren(p); };
-  if (cloudState() === 'loading') return info('Loading…');
-  if (cloudState() !== 'ready') return info('The community needs an internet connection.');
-  if (signedIn()) {
-    const composer = div('community-composer', parent);
-    const input = document.createElement('textarea'); input.className = 'cloud-input'; input.placeholder = 'Share an update, ask a question or describe a project…'; input.maxLength = 500; input.rows = 3; composer.appendChild(input);
-    const send = btn('Post message', composer, () => run(send, msg, async () => { await postCommunityMessage(input.value); input.value = ''; await load(true); say(msg, 'Your message was posted.', true); }), 'home-btn small');
-    const hint = document.createElement('p'); hint.className = 'acct-text'; hint.textContent = 'You can also publish a complete project from My bench.'; composer.appendChild(hint);
-  } else {
-    const prompt = div('community-signin', parent);
-    const p = document.createElement('p'); p.className = 'home-empty'; p.textContent = 'You are not signed in. Sign in now to post a message or publish a project.'; prompt.appendChild(p);
-    btn('Sign in now', prompt, () => { document.querySelector('[data-page=account]')?.click(); }, 'home-btn small');
-  }
-  let page = 0, messagePage = 0;
-  const load = async (reset = false) => {
-    if (reset) { page = 0; messagePage = 0; }
-    const [projects, messages] = await Promise.all([listCommunity(page), listCommunityMessages(messagePage)]);
-    if (page === 0 && messagePage === 0) list.replaceChildren();
-    if (!projects.items.length && !messages.items.length && page === 0 && messagePage === 0) info('No community messages or projects so far. Click to add a message, or publish a project from My bench.');
-    messages.items.forEach(m => {
-      const row = div('save-row community-message', list);
-      const body = document.createElement('p'); body.className = 'community-message-text'; body.textContent = m.message; row.appendChild(body);
-      const meta = document.createElement('span'); meta.className = 'who'; meta.textContent = '@' + m.author; row.appendChild(meta);
-      if (m.mine) btn('Delete', row, () => run(row.querySelector('button'), msg, async () => { await deleteCommunityMessage(m.id); await load(true); }));
-    });
-    projects.items.forEach(b => remoteRow(list, b, { open, rerender, msg, canReport: true }));
-    more.replaceChildren();
-    if (messages.more) btn('More messages', more, () => run(more.querySelector('button'), msg, async () => { messagePage++; await load(); }), 'home-btn small');
-    if (projects.more) btn('More projects', more, () => run(more.querySelectorAll('button')[more.querySelectorAll('button').length - 1], msg, async () => { page++; await load(); }), 'home-btn small');
-  };
-  load().catch(e => info(e.message));
+export async function postCommunityMessage(message) {
+  message = String(message || '').trim();
+  if (!message || message.length > 500) throw new Error('Write a message of 1 to 500 characters.');
+  const { error } = await need().from('community_messages').insert({ message });
+  fail(error);
 }
-
-export function sentSection(parent, open) {
-  if (!ready() || !signedIn()) return;
-  heading(parent, 'Sent');
-  const list = div('saves', parent), msg = div('cloud-msg', parent);
-  const info = t => { const p = document.createElement('p'); p.className = 'home-empty'; p.textContent = t; list.replaceChildren(p); };
-  info('Loading…');
-  const draw = items => {
-    if (!items.length) return info('You have not shared any build yet. Upload one in My bench, then tap Share.');
-    list.replaceChildren();
-    items.forEach(b => {
-      const item = div('save-item', list), row = div('save-row', item);
-      const load = btn(b.name, row, () => run(load, msg, async () => { const r = await fetchBuild(b.id); open(r.data); }), 'save-load');
-      const to = div('cloud-row', item);
-      const label = document.createElement('span'); label.className = 'acct-text'; label.textContent = 'Shared with'; to.appendChild(label);
-      b.to.forEach(r => {
-        const chip = document.createElement('span'); chip.className = 'chip'; chip.textContent = '@' + r.username + ' ';
-        const x = btn('✕', chip, () => run(x, msg, async () => { await removeShare(b.id, r.userId); b.to = b.to.filter(t => t !== r); draw(items.filter(i => i.to.length)); }), 'chip-x');
-        x.setAttribute('aria-label', 'Stop sharing with ' + r.username);
-        to.appendChild(chip);
-      });
-    });
-  };
-  listSent().then(draw).catch(e => info(e.message));
+export async function deleteCommunityMessage(id) {
+  const { error } = await need().from('community_messages').delete().eq('id', id);
+  fail(error);
 }
