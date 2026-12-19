@@ -1,6 +1,7 @@
 // Entry point: wires everything together and runs the render loop.
 import * as THREE from 'three';
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { completeAuthCallback } from './cloud.js';
 import './uiScale.js';
 import { camera, controls, renderer, scene } from './core.js';
 import { home, model } from './home.js';
@@ -8,7 +9,7 @@ import { moveJoy } from './joystick.js';
 import { updateMeter } from './meter.js';
 import { simulate } from './simulation.js';
 import { state } from './state.js';
-import { $, log } from './ui.js';
+import { $, log, setStatus } from './ui.js';
 import './table.js';
 import './workbench.js';
 import './arduino.js';
@@ -20,7 +21,30 @@ import './interaction.js';
 import './projects.js';
 import './tutorial.js';
 
-const NativeScreenOrientation = registerPlugin('ScreenOrientation');
+const NativeWorkbench = registerPlugin('Workbench');
+let handlingAuthCallback;
+async function handleAuthCallback(url) {
+  if (!url || handlingAuthCallback) return;
+  handlingAuthCallback = url;
+  try {
+    await completeAuthCallback(url);
+    setStatus('Sign-in successful.', 'ok');
+  } catch (error) {
+    console.error('Could not complete the email sign-in link:', error);
+    setStatus(error.message || 'Could not complete sign-in.', 'err');
+  } finally {
+    handlingAuthCallback = null;
+  }
+}
+if (Capacitor.isNativePlatform()) {
+  NativeWorkbench.addListener('urlOpen', ({ url }) => handleAuthCallback(url))
+    .then(() => NativeWorkbench.getPendingUrl())
+    .then(({ url }) => handleAuthCallback(url))
+    .catch(error => {
+      console.error('Could not initialize Android sign-in links:', error);
+      setStatus('Could not initialize Android sign-in links.', 'err');
+    });
+}
 
 // ==================== Resize & animate ====================
 function size() {
@@ -47,7 +71,7 @@ async function applyOrientation(landscape) {
 
   try {
     if (Capacitor.isNativePlatform()) {
-      await NativeScreenOrientation.lock({ orientation: landscape ? 'landscape' : 'portrait' });
+      await NativeWorkbench.lock({ orientation: landscape ? 'landscape' : 'portrait' });
       document.body.classList.remove('rotated');
     } else if (screen.orientation?.lock) {
       if (landscape) await screen.orientation.lock('landscape');

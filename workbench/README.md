@@ -26,3 +26,9 @@ For later web changes, run `npm run android:sync`. Open the native project with 
 The **Build Android APK** workflow runs for changes to `workbench/` and can also be started manually from the repository's **Actions** tab. After it completes, download the `electrical-workbench-debug-apk` artifact from the workflow run.
 
 Cloud sign-in, community, and sync features need an internet connection; local circuit building is bundled with the app.
+
+## Android system bars and email sign-in
+
+The Android WebView is inset below the status bar and above the navigation bar, keeping the simulator viewport inside the usable screen while leaving Android's system bars visible.
+
+The Android app sends email sign-in links to `com.tonnydev.electricalworkbench://auth-callback` and returns to the app to finish sign-in. Add this exact redirect URL to **Supabase Dashboard → Authentication → URL Configuration → Redirect URLs** and ensure the email template uses Supabase's `{{ .ConfirmationURL }}`. To let users enter the emailed one-time code instead of tapping a link, include `{{ .Token }}` in the template; the app already has a code-entry and verification flow. The app accepts Supabase access-token, PKCE-code, and token-hash callback formats. Browser/PWA sign-in continues to use the current web URL.

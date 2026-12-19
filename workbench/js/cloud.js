@@ -1,6 +1,7 @@
 // Cloud layer: Supabase email sign-in, usernames, build upload, sharing, community feed, reports.
 // Everything here is optional. If config.js is empty or the library cannot load, the app stays local-only.
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './config.js';
+import { Capacitor } from '@capacitor/core';
 import { avatarBlob, dataUrlToBlob } from './images.js';
 import { offlineDelete, offlineGet, offlinePut } from './offline.js';
 
@@ -158,7 +159,11 @@ export async function usernameFree(name) {
 export async function sendCode(addr, signup = null) {
   addr = addr.trim();
   if (!/^\S+@\S+\.\S+$/.test(addr)) throw new Error('Enter a valid email address.');
-  const options = { emailRedirectTo: location.origin + location.pathname };
+  const options = {
+    emailRedirectTo: Capacitor.isNativePlatform()
+      ? 'com.tonnydev.electricalworkbench://auth-callback'
+      : location.origin + location.pathname,
+  };
   if (signup) {
     const name = cleanUsername(signup.username);
     if (!USERNAME_RE.test(name)) throw new Error('Username: 3 to 20 letters, numbers or underscores.');
@@ -171,6 +176,36 @@ export async function sendCode(addr, signup = null) {
 export async function verifyCode(addr, token) {
   const { error } = await need().auth.verifyOtp({ email: addr.trim(), token: token.trim(), type: 'email' });
   fail(error);
+}
+export async function completeAuthCallback(callbackUrl) {
+  await initCloud();
+  const callback = new URL(callbackUrl);
+  if (callback.protocol !== 'com.tonnydev.electricalworkbench:' || callback.hostname !== 'auth-callback') {
+    throw new Error('This sign-in link is not for Electrical Workbench.');
+  }
+  const params = new URLSearchParams(callback.hash.slice(1));
+  const accessToken = callback.searchParams.get('access_token') || params.get('access_token');
+  const refreshToken = callback.searchParams.get('refresh_token') || params.get('refresh_token');
+  if (accessToken && refreshToken) {
+    const { error } = await need().auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+    fail(error);
+    return;
+  }
+  const code = callback.searchParams.get('code');
+  if (code) {
+    const { error } = await need().auth.exchangeCodeForSession(code);
+    fail(error);
+    return;
+  }
+  const tokenHash = callback.searchParams.get('token_hash');
+  const type = callback.searchParams.get('type');
+  if (tokenHash && type) {
+    const { error } = await need().auth.verifyOtp({ token_hash: tokenHash, type });
+    fail(error);
+    return;
+  }
+  const description = callback.searchParams.get('error_description') || params.get('error_description');
+  throw new Error(description || 'The sign-in link is expired or incomplete. Request a new link.');
 }
 export async function signOut() { await need().auth.signOut(); }
 
