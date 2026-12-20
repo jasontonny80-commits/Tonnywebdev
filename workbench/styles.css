@@ -426,6 +426,23 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   display: block;
   touch-action: none;
 }
+#stage canvas.canvas-webgl { z-index: 0; }
+#stage canvas.canvas-input { z-index: 1; }
+#home .render-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 860px;
+  margin: 0 auto 12px;
+  padding: 12px 14px;
+  border: 1px solid #f59e0b;
+  border-radius: 12px;
+  background: #422006;
+  color: #fef3c7;
+}
+#home .render-notice p { margin: 0; font-size: 13px; line-height: 1.4; }
+#home .render-notice button { flex: none; padding: 9px 12px; border-radius: 8px; background: #f59e0b; color: #1c1917; font-size: 13px; font-weight: 700; }
 
 body.rotated #stage {
   inset: auto;              /* clear top/right/bottom/left */

@@ -6,6 +6,7 @@ import { accountBar, attachCloud, avatarEl, communitySection, sentSection, share
 import { PROJECTS, guide, readSaves, restore, writeSaves } from './projects.js';
 import { sim, state } from './state.js';
 import { $, el } from './ui.js';
+import { renderer } from './core.js';
 
 // ---------- CSS 3D model of the workbench ----------
 function cuboid(world, w, h, d, x, y, z, color) {
@@ -175,6 +176,16 @@ function hubPage(h) {
   if (u?.username) me.appendChild(avatarEl(u.avatar, u.name || u.username, 'round-avatar')); else icon(me, 'user');
   me.onclick = () => go('account');
   if (u?.username && cloudState() === 'ready') listShared().then(a => { if (a.length) dot.classList.remove('hidden'); }).catch(() => {});
+
+  if (renderer.is2D) {
+    const notice = make('div', 'render-notice', '', h);
+    const message = renderer.hasRenderFailure
+      ? '3D cannot be rendered smoothly on this device. The workbench is using its 2D canvas view instead.'
+      : 'The 2D canvas view is enabled. You can switch back to 3D at any time.';
+    make('p', '', message, notice);
+    const retry = make('button', '', 'Try 3D again', notice);
+    retry.onclick = () => $('renderMode').click();
+  }
 
   // hero
   const hero = make('section', 'hero', '', h);
@@ -356,6 +367,10 @@ export function home() {
   window.WBSetOrientation?.(false);
   render(); $('home').scrollTop = 0;
 }
+
+window.addEventListener('wb-render-mode-changed', () => {
+  if (!$('home').classList.contains('hidden')) render();
+});
 
 // Start the cloud once; redraw the current page when sign-in state changes.
 if (cloudConfigured) {

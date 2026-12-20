@@ -61,6 +61,7 @@ addEventListener('resize', size);
 addEventListener('orientationchange', () => setTimeout(size, 60));
 window.visualViewport?.addEventListener('resize', size);
 size();
+renderer.validate(scene, camera);
 
 // ==================== Screen orientation policy ====================
 // Home and all hub pages use portrait. Opening a wiring board switches to landscape.
@@ -118,3 +119,19 @@ renderer.setAnimationLoop(() => {
   updateMeter();
   renderer.render(scene, camera);
 });
+
+const renderMode = $('renderMode');
+function updateRenderMode() {
+  renderMode.classList.remove('hidden');
+  const fallback = renderer.is2D;
+  renderMode.querySelector('span').textContent = fallback ? 'Try 3D' : '2D';
+  renderMode.title = fallback ? 'Try rendering in 3D again' : 'Switch to 2D canvas';
+  renderMode.setAttribute('aria-pressed', String(fallback));
+}
+renderMode.onclick = () => {
+  if (renderer.is2D) renderer.tryWebGL(scene, camera);
+  else renderer.use2D();
+  updateRenderMode();
+};
+window.addEventListener('wb-render-mode-changed', updateRenderMode);
+updateRenderMode();

@@ -1,6 +1,7 @@
 // Scene, camera, renderer, orbit controls and lights.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createCanvasRenderer } from './canvasRenderer.js';
 
 // ==================== Setup ====================
 export const scene = new THREE.Scene();
@@ -10,14 +11,9 @@ scene.fog = new THREE.Fog(0x0a1226, 45, 110);
 export const camera = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, 0.1, 200);
 camera.position.set(13, 15, 19);
 
-export const renderer = new THREE.WebGLRenderer({ antialias: true });
+export const renderer = createCanvasRenderer();
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.25;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-(document.getElementById('stage') || document.body).appendChild(renderer.domElement);
 
 // The stage is turned 90° clockwise with CSS in "rotated" mode, so the browser reports pointer
 // positions in screen space while the canvas lives in stage space. Rewrite the coordinates on

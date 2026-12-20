@@ -100,7 +100,7 @@ export function captureCanvas(w = 480, h = 270) {
     renderer.setPixelRatio(1); renderer.setSize(w, h, false);
     renderer.render(scene, camera);
     const out = document.createElement('canvas'); out.width = w; out.height = h;
-    out.getContext('2d').drawImage(renderer.domElement, 0, 0);     // copied in the same moment, before the screen clears it
+    out.getContext('2d').drawImage(renderer.getOutputCanvas(), 0, 0);
     return out;
   } catch (e) { console.warn('Screenshot failed:', e); return null; }
   finally {
