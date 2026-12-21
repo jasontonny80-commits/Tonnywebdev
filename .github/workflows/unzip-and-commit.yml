@@ -3,7 +3,7 @@ name: Unpack uploaded ZIP and commit
 on:
   push:
     paths:
-      - '**/launcher.zip'   # adjust to e.g. 'uploads/**/*.zip' if you upload zips to a specific folder
+      - '**/workbench7.zip'   # adjust to e.g. 'uploads/**/*.zip' if you upload zips to a specific folder
 
 permissions:
   contents: write
