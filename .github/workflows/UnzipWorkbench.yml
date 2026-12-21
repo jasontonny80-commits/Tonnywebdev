@@ -19,8 +19,8 @@ jobs:
             echo "workbench7.zip not found in the repo root"
             exit 1
           fi
-          unzip -o workbench7.zip
-          rm workbench7.zip
+          unzip -o workbench/landing.zip
+          rm workbench/landing.zip
 
       - name: Commit and push
         run: |
