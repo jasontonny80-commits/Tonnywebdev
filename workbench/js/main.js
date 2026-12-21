@@ -6,6 +6,7 @@ import './uiScale.js';
 import { camera, controls, renderer, scene } from './core.js';
 import { home, model } from './home.js';
 import { moveJoy } from './joystick.js';
+import { meterState } from './meterProp.js';
 import { updateMeter } from './meter.js';
 import { simulate } from './simulation.js';
 import { state } from './state.js';
@@ -62,6 +63,7 @@ addEventListener('orientationchange', () => setTimeout(size, 60));
 window.visualViewport?.addEventListener('resize', size);
 size();
 renderer.validate(scene, camera);
+renderer.extras.meter = meterState;         // the flat 2D view draws the multimeter from this
 
 // ==================== Screen orientation policy ====================
 // Home and all hub pages use portrait. Opening a wiring board switches to landscape.
@@ -113,6 +115,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) naviga
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
+  if (!$('home').classList.contains('hidden')) return;   // the Home screen covers the bench, so nothing to draw or simulate
   moveJoy(dt);
   controls.update();
   simulate(dt);
@@ -124,13 +127,13 @@ const renderMode = $('renderMode');
 function updateRenderMode() {
   renderMode.classList.remove('hidden');
   const fallback = renderer.is2D;
-  renderMode.querySelector('span').textContent = fallback ? 'Try 3D' : '2D';
-  renderMode.title = fallback ? 'Try rendering in 3D again' : 'Switch to 2D canvas';
+  renderMode.querySelector('span').textContent = fallback ? '3D' : '2D';
+  renderMode.title = fallback ? 'Switch to the 3D view' : 'Switch to the flat 2D view';
   renderMode.setAttribute('aria-pressed', String(fallback));
 }
 renderMode.onclick = () => {
-  if (renderer.is2D) renderer.tryWebGL(scene, camera);
-  else renderer.use2D();
+  const ok = renderer.switchTo(renderer.is2D ? '3d' : '2d');
+  if (!ok) setStatus('3D could not start here, so the flat 2D view stays on.', 'warn');
   updateRenderMode();
 };
 window.addEventListener('wb-render-mode-changed', updateRenderMode);

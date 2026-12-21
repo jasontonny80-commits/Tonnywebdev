@@ -1,6 +1,6 @@
 // Service worker: lets the app install (PWA) and open offline.
 // Bump VERSION whenever you publish new files so phones drop the old cache.
-const VERSION = 'wb-v16';
+const VERSION = 'wb-v18';
 const SHELL = [
   'bench.jpg',
   'icon-192.png',
@@ -17,6 +17,7 @@ const SHELL = [
   'images/cards/transistor-switch.jpg',
   'js/arduino.js',
   'js/barToggle.js',
+  'js/canvas2d.js',
   'js/canvasRenderer.js',
   'js/circuit.js',
   'js/cloud.js',

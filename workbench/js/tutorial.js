@@ -1,6 +1,6 @@
 // First-run tutorial: a floating hint in the middle of the screen that asks for one action at a time
 // and disappears when the person does it. Gestures pass straight through the hint to the scene.
-import { controls } from './core.js';
+import { camera, controls, renderer } from './core.js';
 import { state } from './state.js';
 import { $ } from './ui.js';
 import { clearSelection } from './workbench.js';
@@ -22,11 +22,14 @@ const turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 // Each step: what to say, an animation for the hand, where to put the hint, what to highlight,
 // and init() which returns a function that says true once the person has done it.
+// The flat 2D view cannot rotate or tilt, so it teaches moving and zooming instead.
+const MOVE_2D = { text: 'Drag to move the board. Pinch with two fingers to zoom in and out.', anim: 'swipe-x', hl: null,
+  init() { const t = controls.target.clone(), d = camera.position.distanceTo(controls.target); return () => controls.target.distanceTo(t) > 1 || Math.abs(camera.position.distanceTo(controls.target) - d) > d * 0.15; } };
 const STEPS = [
-  { text: 'Drag left or right to rotate the scene.', anim: 'swipe-x', hl: null,
-    init() { const a = controls.getAzimuthalAngle(); return () => turn(controls.getAzimuthalAngle(), a) > 0.35; } },
+  { get text() { return renderer.is2D ? MOVE_2D.text : 'Drag left or right to rotate the scene.'; }, anim: 'swipe-x', hl: null,
+    init() { if (renderer.is2D) return MOVE_2D.init(); const a = controls.getAzimuthalAngle(); return () => turn(controls.getAzimuthalAngle(), a) > 0.35; } },
   { text: 'Now drag up or down to tilt the view and move up and down the scene.', anim: 'swipe-y', hl: null,
-    init() { const p = controls.getPolarAngle(); return () => Math.abs(controls.getPolarAngle() - p) > 0.12; } },
+    init() { if (renderer.is2D) return false; const p = controls.getPolarAngle(); return () => Math.abs(controls.getPolarAngle() - p) > 0.12; } },
   { text: 'Press and drag the joystick to walk across the table.', anim: 'swipe-joy', hl: 'joy',
     init() { const t = controls.target.clone(); return () => controls.target.distanceTo(t) > 1.2; } },
   { text: 'The top bar holds your tools: Save, Parts, Multimeter, Code and View project. Slide it sideways to see them all, or use the arrow at its end to hide it.',

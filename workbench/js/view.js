@@ -1,7 +1,8 @@
 // View-project mode: flipping switches and moving the camera.
 import * as THREE from 'three';
 import { checkCircuit } from './circuit.js';
-import { camera, controls, renderer, scene } from './core.js';
+import { camera, controls, frame2D, renderer, scene } from './core.js';
+import { sceneBounds } from './canvas2d.js';
 import { resetBoard } from './arduino.js';
 import { leversUpdate } from './parts/extras.js';
 import { state } from './state.js';
@@ -23,7 +24,8 @@ export function flip(list, point) {
     if (c.type === 'arduino') { resetBoard(c); setTimeout(() => setStatus('Arduino reset.'), 0); return; }
     if (c.type === 'socket') { c.closed = !c.closed; c.lamp.visible = c.closed; return; }
     if (c.type === 'cu') {
-      const p = c.model.group.worldToLocal(point.clone());
+      // flat 2D mode never updates the 3D matrices, so work out the spot on the unit from the part's own position
+      const p = renderer.is2D ? { x: (point.x - c.group.position.x) / 0.55, y: (c.group.position.z - point.z) / 0.55 } : c.model.group.worldToLocal(point.clone());
       const i = p.x < -0.1 ? 0 : p.y > 0.05 ? 1 : 2;
       c.sw[i] = !c.sw[i];
       leversUpdate(c);
@@ -68,6 +70,12 @@ $('viewBtn').onclick = () => {
   $('meter').classList.add('hidden');
   if (view.active) {
     savedCam = [camera.position.clone(), controls.target.clone()];
+    if (renderer.is2D) {
+      const b = sceneBounds();
+      frame2D(b.x0 - 1.5, b.z0 - 1.5, b.x1 + 1.5, b.z1 + 1.5);
+      checkCircuit();
+      return setStatus(switches().length ? 'Tap a switch to turn it on or off.' : 'No switch in this project.');
+    }
     const bounds = new THREE.Box3();
     state.placed.forEach(c => bounds.expandByObject(c.group));
     const mid = bounds.getCenter(new THREE.Vector3());
@@ -86,6 +94,7 @@ $('viewBtn').onclick = () => {
 // The board's own camera and canvas size are put back afterwards, so the person sees no change.
 export function captureCanvas(w = 480, h = 270) {
   if (!state.placed.length) return null;
+  if (renderer.is2D) return renderer.snapshot(w, h);      // the flat view draws its own picture
   const size0 = renderer.getSize(new THREE.Vector2()), ratio0 = renderer.getPixelRatio();
   const pos0 = camera.position.clone(), target0 = controls.target.clone(), aspect0 = camera.aspect;
   try {

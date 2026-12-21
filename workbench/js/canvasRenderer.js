@@ -1,231 +1,173 @@
+// The drawing surface. It is either the 3D (WebGL) view or the flat 2D view from canvas2d.js.
+//
+//  - A transparent 2D canvas always sits on top and receives every pointer event, so tapping and
+//    dragging work the same in both modes.
+//  - In 3D mode a WebGL canvas sits underneath it.
+//  - In 2D mode the top canvas is drawn with the flat painter and the WebGL canvas is removed.
+//
+// Which mode starts: the person's last choice, otherwise 2D when this device cannot do 3D well
+// (no WebGL, software rendering, or 2 GB of memory or less). If 3D later fails or runs under
+// 10 frames per second, the view switches to 2D by itself and remembers it.
 import * as THREE from 'three';
-import { allNodes, state } from './state.js';
+import { paint, paintSnapshot } from './canvas2d.js';
 
-const PARTS = {
-  battery: ['9V battery', '#334155'], sla: ['12V battery', '#334155'],
-  led: ['LED', '#ef4444'], dcbulb: ['DC bulb', '#fbbf24'], acbulb: ['AC bulb', '#fbbf24'],
-  switch: ['Switch', '#475569'], switch2: ['2-way switch', '#475569'], inter: ['Intermediate switch', '#475569'],
-  resistor: ['Resistor', '#d6a84f'], motor: ['Motor', '#64748b'], diode: ['Diode', '#e2e8f0'],
-  cap: ['Capacitor', '#2563eb'], node: ['Node', '#fbbf24'], inverter: ['Inverter', '#334155'],
-  arduino: ['Arduino', '#15803d'], pot: ['Potentiometer', '#475569'], npn: ['Transistor', '#334155'],
-  buzzer: ['Buzzer', '#334155'], ldr: ['Light sensor', '#334155'], solar: ['Solar panel', '#1d4ed8'],
-  cc: ['Charge controller', '#334155'], cu: ['Consumer unit', '#e5e7eb'], jbox: ['Joint box', '#e5e7eb'],
-  socket: ['13A socket', '#e5e7eb'], button: ['Push button', '#475569'],
-};
+const PREF = 'wbRenderMode';           // '2d' | '3d'
+const read = () => { try { return localStorage.getItem(PREF); } catch { return null; } };
+const save = mode => { try { localStorage.setItem(PREF, mode); } catch {} };
 
-const colorHex = color => `#${color.toString(16).padStart(6, '0')}`;
-
-function make2DRenderer(context, camera, getSize) {
-  let lastFrame = 0;
-  const project = (x, y, z) => {
-    const p = new THREE.Vector3(x, y, z).project(camera);
-    const { width, height } = getSize();
-    return { x: (p.x + 1) * width / 2, y: (1 - p.y) * height / 2 };
-  };
-  const polygon = points => {
-    context.beginPath();
-    points.forEach((p, i) => i ? context.lineTo(p.x, p.y) : context.moveTo(p.x, p.y));
-    context.closePath();
-  };
-  const quad = (x, z, width, depth, y, color) => {
-    polygon([[x-width/2,z-depth/2],[x+width/2,z-depth/2],[x+width/2,z+depth/2],[x-width/2,z+depth/2]].map(p => project(p[0], y, p[1])));
-    context.fillStyle = color; context.fill();
-    context.strokeStyle = '#0b1220'; context.lineWidth = 1; context.stroke();
-  };
-  const drawComponent = component => {
-    const { x, y, z } = component.group.position;
-    const [label, fallbackColor] = PARTS[component.kind || component.type] || [component.kind || component.type, '#64748b'];
-    const mesh = component.dome || component.group.getObjectByProperty('isMesh', true);
-    const material = Array.isArray(mesh?.material) ? mesh.material[0] : mesh?.material;
-    const color = material?.color ? colorHex(material.color.getHex()) : fallbackColor;
-    const center = project(x, y + 0.48, z);
-    const across = project(x + 0.8, y + 0.48, z), depth = project(x, y + 0.48, z + 0.8);
-    const rx = Math.max(8, Math.min(34, Math.hypot(across.x - center.x, across.y - center.y)));
-    const ry = Math.max(6, Math.min(25, Math.hypot(depth.x - center.x, depth.y - center.y)));
-    const key = component.kind || component.type;
-    context.save(); context.translate(center.x, center.y);
-    context.fillStyle = color; context.strokeStyle = '#0b1220'; context.lineWidth = 2;
-    if (['led', 'dcbulb', 'acbulb', 'node'].includes(key)) {
-      context.beginPath(); context.ellipse(0, 0, rx * 0.72, ry * 0.8, 0, 0, Math.PI * 2); context.fill();
-      if (component.lit) {
-        context.shadowColor = color; context.shadowBlur = 18; context.fillStyle = '#fff7cc';
-        context.beginPath(); context.arc(0, 0, Math.max(3, ry * 0.3), 0, Math.PI * 2); context.fill(); context.shadowBlur = 0;
-      }
-    } else {
-      context.beginPath();
-      if (context.roundRect) context.roundRect(-rx, -ry * 0.65, rx * 2, ry * 1.3, Math.min(7, ry * 0.25));
-      else context.rect(-rx, -ry * 0.65, rx * 2, ry * 1.3);
-      context.fill(); context.stroke();
-      if (['switch', 'switch2', 'inter', 'button', 'pot'].includes(key)) {
-        context.strokeStyle = component.closed ? '#22c55e' : '#f8fafc';
-        context.lineWidth = Math.max(2, ry * 0.2);
-        context.beginPath(); context.moveTo(-rx * 0.35, 0); context.lineTo(rx * 0.3, component.closed ? 0 : -ry * 0.55); context.stroke();
-      }
-      if (key === 'resistor') {
-        context.strokeStyle = '#7c2d12'; context.lineWidth = 3;
-        for (const stripe of [-0.45, 0, 0.45]) {
-          context.beginPath(); context.moveTo(rx * stripe, -ry * 0.55); context.lineTo(rx * stripe, ry * 0.55); context.stroke();
-        }
-      }
-    }
-    context.fillStyle = '#f8fafc'; context.font = '11px system-ui, sans-serif';
-    context.textAlign = 'center'; context.textBaseline = 'top'; context.fillText(label, 0, ry + 2, 100);
-    context.restore();
-  };
-  return {
-    render(force = false) {
-      const now = performance.now();
-      if (!force && now - lastFrame < 33) return;
-      lastFrame = now;
-      camera.updateMatrixWorld();
-      const { width, height, pixelRatio } = getSize();
-      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-      context.clearRect(0, 0, width, height);
-      context.fillStyle = '#0a1226'; context.fillRect(0, 0, width, height);
-      const table = [[-23,-15],[23,-15],[23,15],[-23,15]].map(([x,z]) => project(x,-0.5,z));
-      polygon(table); context.fillStyle = '#9b673b'; context.fill();
-      context.strokeStyle = '#d5a56f'; context.lineWidth = 5; context.stroke();
-      quad(0, 0, 33.6, 22.4, -0.12, '#cf9250');
-      quad(0, 0, 31, 20.4, -0.035, '#1b6a3b');
-      context.fillStyle = '#c0c8d4';
-      for (let row = 0; row < 29; row++) for (let col = 0; col < 44; col++) {
-        const point = project((col - 21.5) * 0.7, 0.02, (row - 14) * 0.7);
-        context.fillRect(point.x - 1, point.y - 1, 2, 2);
-      }
-      context.lineCap = 'round';
-      state.wires.forEach(wire => {
-        const a = project(wire.a.pos.x, wire.a.pos.y, wire.a.pos.z);
-        const b = project(wire.b.pos.x, wire.b.pos.y, wire.b.pos.z);
-        const mid = project((wire.a.pos.x + wire.b.pos.x) / 2, Math.max(wire.a.pos.y, wire.b.pos.y) + 0.55, (wire.a.pos.z + wire.b.pos.z) / 2);
-        context.beginPath(); context.moveTo(a.x, a.y); context.quadraticCurveTo(mid.x, mid.y, b.x, b.y);
-        context.strokeStyle = '#f59e0b'; context.lineWidth = 4; context.stroke();
-      });
-      [...state.placed].sort((a, b) => a.group.position.z - b.group.position.z).forEach(drawComponent);
-      allNodes.forEach(node => {
-        const point = project(node.pos.x, node.pos.y, node.pos.z);
-        context.beginPath(); context.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
-        context.fillStyle = node.mesh.material.color ? colorHex(node.mesh.material.color.getHex()) : '#94a3b8';
-        context.fill();
-      });
-    },
-  };
+// Returns a sentence saying why 3D is a poor choice here, or null when 3D looks fine.
+function whyNot3D() {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    if (!gl) return '3D is not available on this device, so the flat 2D view is used.';
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    if (/swiftshader|llvmpipe|software|basic render/i.test(name)) return 'This device draws 3D in software, which is too slow, so the flat 2D view is used.';
+  } catch { return '3D could not start on this device, so the flat 2D view is used.'; }
+  if (navigator.deviceMemory && navigator.deviceMemory <= 2) return 'This device has little memory, so the lighter 2D view is used.';
+  return null;
 }
 
 export function createCanvasRenderer() {
   const stage = document.getElementById('stage') || document.body;
-  const inputCanvas = document.createElement('canvas');
-  inputCanvas.className = 'canvas-input';
-  const context = inputCanvas.getContext('2d', { alpha: true });
-  if (!context) throw new Error('2D canvas rendering is unavailable.');
-  stage.appendChild(inputCanvas);
-  let webgl = null, webglCanvas = null, mode = '3d', pixelRatio = 1, width = innerWidth, height = innerHeight;
-  let activeCamera = null, frame = null, animationLoop = null, drawFallback, fallbackError = null;
-  let fpsWindowStart = 0, fpsWindowFrames = 0;
-  const getSize = () => ({ width, height, pixelRatio });
-  const emitMode = error => window.dispatchEvent(new CustomEvent('wb-render-mode-changed', { detail: { mode, error: error?.message || null } }));
-  const applySize = () => {
-    inputCanvas.width = Math.max(1, Math.round(width * pixelRatio));
-    inputCanvas.height = Math.max(1, Math.round(height * pixelRatio));
-    inputCanvas.style.width = `${width}px`; inputCanvas.style.height = `${height}px`;
+  const input = document.createElement('canvas');
+  input.className = 'canvas-input';
+  const ctx = input.getContext('2d', { alpha: true });
+  if (!ctx) throw new Error('2D canvas drawing is unavailable.');
+  stage.appendChild(input);
+
+  let webgl = null, glCanvas = null, mode = '3d', note = null, failed = false;
+  let pixelRatio = 1, width = innerWidth, height = innerHeight;
+  let sceneRef = null, cameraRef = null, loop = null, frame = null;
+  let last2D = 0, pxPerUnit = 20;
+  let winStart = 0, winFrames = 0, winLast = 0;           // slow-3D detector
+  const extras = {};                                      // data the 2D view needs, set by main.js
+  const v = new THREE.Vector3();
+
+  const emit = error => window.dispatchEvent(new CustomEvent('wb-render-mode-changed', { detail: { mode, error: error?.message || null } }));
+  const field = id => +(document.getElementById(id)?.value);
+
+  function applySize() {
+    input.style.width = `${width}px`; input.style.height = `${height}px`;
+    // 3D mode only needs the top canvas to catch touches, so keep its bitmap tiny and save memory.
+    input.width = mode === '2d' ? Math.max(1, Math.round(width * pixelRatio)) : 1;
+    input.height = mode === '2d' ? Math.max(1, Math.round(height * pixelRatio)) : 1;
     if (webgl) webgl.setSize(width, height, true);
-  };
-  const use2D = (error, notify = true) => {
+  }
+
+  // ---------- 2D ----------
+  function use2D(error, notify = true) {
     if (webgl) { webgl.dispose(); webgl = null; }
-    webglCanvas?.remove(); webglCanvas = null; mode = '2d';
-    fallbackError = error;
-    if (notify) emitMode(error);
-    if (error) console.warn('3D rendering unavailable; using the 2D canvas renderer.', error);
-    drawFallback = make2DRenderer(context, activeCamera, getSize);
-  };
-  const initWebGL = (scene, camera) => {
-    const output = document.createElement('canvas'); output.className = 'canvas-webgl';
-    stage.insertBefore(output, inputCanvas);
+    glCanvas?.remove(); glCanvas = null;
+    mode = '2d'; failed = !!error; if (error) note = '3D could not run smoothly on this device, so the flat 2D view is used.';
+    applySize();
+    if (error) console.warn('Using the flat 2D view:', error);
+    if (notify) emit(error);
+  }
+  function draw2D(camera, force) {
+    const now = performance.now();
+    if (!force && now - last2D < 30) return;                 // about 30 frames a second is plenty for a flat view
+    const dt = last2D ? (now - last2D) / 1000 : 0.033; last2D = now;
+    camera.updateMatrixWorld();
+    const at = (x, z) => { v.set(x, 0, z).project(camera); return [(v.x + 1) * width / 2, (1 - v.y) * height / 2]; };
+    const o = at(0, 0), a = at(1, 0), b = at(0, 1);
+    pxPerUnit = Math.hypot(a[0] - o[0], a[1] - o[1]) || pxPerUnit;
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    ctx.fillStyle = '#0a1226'; ctx.fillRect(0, 0, width, height);
+    // one affine transform maps board units (x, z) straight to screen pixels
+    ctx.setTransform(pixelRatio * (a[0] - o[0]), pixelRatio * (a[1] - o[1]), pixelRatio * (b[0] - o[0]), pixelRatio * (b[1] - o[1]), pixelRatio * o[0], pixelRatio * o[1]);
+    paint(ctx, { k: pxPerUnit, t: now / 1000, dt, volt: field('volt') || 9, ohm: field('ohm') || 220, meter: extras.meter });
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  // ---------- 3D ----------
+  function initWebGL(scene, camera) {
+    const out = document.createElement('canvas'); out.className = 'canvas-webgl';
+    stage.insertBefore(out, input);
     try {
-      const instance = new THREE.WebGLRenderer({ canvas: output, antialias: true });
-      instance.setPixelRatio(pixelRatio); instance.setSize(width, height, true);
-      instance.shadowMap.enabled = true; instance.toneMapping = THREE.ACESFilmicToneMapping;
-      instance.toneMappingExposure = 1.25; instance.shadowMap.type = THREE.PCFSoftShadowMap;
-      if (scene?.isScene && camera) {
-        instance.compile(scene, camera);
-        const gl = instance.getContext();
-        if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL reported a graphics error while compiling shaders.');
-        if (instance.info.programs?.some(program => program.diagnostics?.runnable === false))
-          throw new Error('A WebGL shader could not be compiled.');
-      }
-      webglCanvas = output; webgl = instance; mode = '3d'; fallbackError = null;
-      fpsWindowStart = 0; fpsWindowFrames = 0;
-      context.clearRect(0, 0, inputCanvas.width, inputCanvas.height);
-      output.addEventListener('webglcontextlost', event => {
-        event.preventDefault();
-        if (webglCanvas === output) use2D(new Error('The WebGL graphics context was lost.'));
-      });
-      emitMode(null);
-      return true;
-    } catch (error) { output.remove(); throw error; }
-  };
+      const gl3d = new THREE.WebGLRenderer({ canvas: out, antialias: true });
+      gl3d.setPixelRatio(pixelRatio); gl3d.setSize(width, height, true);
+      gl3d.shadowMap.enabled = true; gl3d.toneMapping = THREE.ACESFilmicToneMapping;
+      gl3d.toneMappingExposure = 1.25; gl3d.shadowMap.type = THREE.PCFSoftShadowMap;
+      if (scene?.isScene && camera) checkShaders(gl3d, scene, camera);
+      glCanvas = out; webgl = gl3d; mode = '3d'; note = null; failed = false;
+      winStart = winFrames = winLast = 0;
+      out.addEventListener('webglcontextlost', e => { e.preventDefault(); if (glCanvas === out) { save('2d'); use2D(new Error('The WebGL graphics context was lost.')); } });
+      applySize(); emit(null);
+    } catch (error) { out.remove(); throw error; }
+  }
+  function checkShaders(gl3d, scene, camera) {
+    gl3d.compile(scene, camera);
+    const gl = gl3d.getContext();
+    if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL reported a graphics error while compiling shaders.');
+    if (gl3d.info.programs?.some(p => p.diagnostics?.runnable === false)) throw new Error('A WebGL shader could not be compiled.');
+  }
+  // Counts only frames that follow each other closely, so time spent on the Home screen never looks like slowness.
+  function watchSpeed(now) {
+    if (document.visibilityState !== 'visible') { winStart = winFrames = winLast = 0; return; }
+    if (!winLast || now - winLast > 500) { winLast = now; winStart = now; winFrames = 0; return; }
+    winLast = now; winFrames++;
+    if (now - winStart >= 2500) {
+      const fps = winFrames * 1000 / (now - winStart); winStart = now; winFrames = 0;
+      if (fps < 10) throw new Error('3D drawing is too slow on this device.');
+    }
+  }
+
   const renderer = {
-    domElement: inputCanvas,
+    domElement: input,
+    extras,
     get is2D() { return mode === '2d'; },
-    get hasRenderFailure() { return Boolean(fallbackError); },
+    get hasRenderFailure() { return failed; },
+    get renderNote() { return note; },
+    get pxPerUnit() { return pxPerUnit; },
     setPixelRatio(value) { pixelRatio = value; webgl?.setPixelRatio(value); applySize(); },
     setSize(w, h) { width = w; height = h; applySize(); },
     getSize(target) { return target.set(width, height); },
     getPixelRatio() { return pixelRatio; },
-    getOutputCanvas() { return mode === '3d' ? webglCanvas : inputCanvas; },
+    getOutputCanvas() { return mode === '3d' ? glCanvas : input; },
+    snapshot(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return paintSnapshot(c.getContext('2d'), w, h) ? c : null; },
     validate(scene, camera) {
-      activeCamera = camera;
-      if (mode === '2d') { drawFallback = make2DRenderer(context, activeCamera, getSize); return false; }
-      try {
-        webgl.compile(scene, camera);
-        const gl = webgl.getContext();
-        if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL reported a graphics error while compiling shaders.');
-        if (webgl.info.programs?.some(program => program.diagnostics?.runnable === false))
-          throw new Error('A WebGL shader could not be compiled.');
-        return true;
-      } catch (error) { use2D(error); return false; }
+      sceneRef = scene; cameraRef = camera;
+      if (mode === '2d') return false;
+      try { checkShaders(webgl, scene, camera); return true; }
+      catch (error) { save('2d'); use2D(error); return false; }
     },
     render(scene, camera, force = false) {
-      activeCamera = camera;
-      if (mode === '2d') { drawFallback?.render(force); return; }
+      sceneRef = scene; cameraRef = camera;
+      if (mode === '2d') { draw2D(camera, force); return; }
       try {
         const gl = webgl.getContext();
         if (gl.isContextLost()) throw new Error('The WebGL graphics context was lost.');
         webgl.render(scene, camera);
-        if (webgl.info.programs?.some(program => program.diagnostics?.runnable === false))
-          throw new Error('A WebGL shader could not be rendered.');
+        if (webgl.info.programs?.some(p => p.diagnostics?.runnable === false)) throw new Error('A WebGL shader could not be drawn.');
         if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL reported a graphics error while drawing.');
-        if (document.visibilityState === 'visible') {
-          const now = performance.now();
-          if (!fpsWindowStart) fpsWindowStart = now;
-          fpsWindowFrames++;
-          if (now - fpsWindowStart >= 2500) {
-            const fps = fpsWindowFrames * 1000 / (now - fpsWindowStart);
-            fpsWindowStart = now; fpsWindowFrames = 0;
-            if (fps < 10) throw new Error('3D rendering is too slow for smooth use on this device.');
-          }
-        } else {
-          fpsWindowStart = 0; fpsWindowFrames = 0;
-        }
-      } catch (error) { use2D(error); drawFallback?.render(true); }
+        watchSpeed(performance.now());
+      } catch (error) { save('2d'); use2D(error); draw2D(camera, true); }
     },
     setAnimationLoop(callback) {
-      animationLoop = callback;
-      if (!callback) { cancelAnimationFrame(frame); frame = null; }
-      else schedule();
+      loop = callback;
+      if (!callback) { cancelAnimationFrame(frame); frame = null; } else schedule();
     },
-    use2D(error = null) { use2D(error); },
-    tryWebGL(scene, camera) {
-      activeCamera = camera;
-      try { return initWebGL(scene, camera); }
-      catch (error) { use2D(error); return false; }
+    // The person's choice from the top bar: remembered for next time.
+    switchTo(next) {
+      save(next);
+      if (next === '2d') { note = null; use2D(null); return true; }
+      try { initWebGL(sceneRef, cameraRef); return true; } catch (error) { save('2d'); use2D(error); return false; }
     },
   };
   function schedule() {
-    if (frame !== null || !animationLoop) return;
-    frame = requestAnimationFrame(time => { frame = null; animationLoop?.(time); schedule(); });
+    if (frame !== null || !loop) return;
+    frame = requestAnimationFrame(time => { frame = null; loop?.(time); schedule(); });
   }
-  drawFallback = make2DRenderer(context, null, getSize);
-  try { initWebGL(null, null); }
-  catch (error) { use2D(error, false); }
+
+  // ---------- starting mode ----------
+  const wanted = read(), reason = wanted ? null : whyNot3D();
+  if (wanted === '2d' || reason) { note = reason; mode = '2d'; applySize(); }
+  else {
+    try { initWebGL(null, null); }
+    catch (error) { save('2d'); mode = '2d'; failed = true; note = '3D could not start on this device, so the flat 2D view is used.'; applySize(); }
+  }
   return renderer;
 }

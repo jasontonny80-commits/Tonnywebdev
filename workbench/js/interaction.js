@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { checkCircuit } from './circuit.js';
 import { camera, controls, renderer, scene } from './core.js';
+import { nodeNear, partHit, wireHit } from './canvas2d.js';
 import { drawLeads } from './meter.js';
 import { allNodes, sim, state } from './state.js';
 import { setStatus } from './ui.js';
@@ -33,7 +34,14 @@ function boardPoint() {
   return p;
 }
 
+// Flat 2D mode has no 3D shapes to hit, so taps are tested against the drawn parts and wires instead.
+const unit = () => 1 / Math.max(1e-6, renderer.pxPerUnit || 20);                  // board units per screen pixel
+function hits(c) {
+  if (!renderer.is2D) return raycaster.intersectObject(c.group, true).length > 0;
+  const p = boardPoint(); return partHit(c, p.x, p.z, 8 * unit());
+}
 function nodeAt() {
+  if (renderer.is2D) { const p = boardPoint(); return nodeNear(p.x, p.z, Math.max(0.6, 22 * unit())); }
   // find closest node to ray
   let best = null, bestD = 0.6;
   for (const n of allNodes) {
@@ -86,7 +94,7 @@ renderer.domElement.addEventListener('pointerdown', e => {
   updateMouse(e);
   if (isPlacing()) { controls.enabled = false; return; }
   if (view.active || state.selectedPart) return;
-  const c = state.placed.find(c => raycaster.intersectObject(c.group, true).length);
+  const c = state.placed.find(hits);
   if (c) { controls.enabled = false; drag = { c, grab: c.group.position.clone().sub(boardPoint()) }; }
 });
 renderer.domElement.addEventListener('pointermove', e => {
@@ -98,11 +106,12 @@ renderer.domElement.addEventListener('pointermove', e => {
 
 // ---------- long press to remove ----------
 function removeAt() {
-  const near = w => w.mesh.geometry.parameters.path.getPoints(40).slice(4,-4)
-    .some(p => raycaster.ray.distanceToPoint(p) < 0.25);
+  const flat = renderer.is2D, bp = flat ? boardPoint() : null;
+  const near = w => flat ? wireHit(w, bp.x, bp.z, Math.max(0.3, 12 * unit()))
+    : w.mesh.geometry.parameters.path.getPoints(40).slice(4,-4).some(p => raycaster.ray.distanceToPoint(p) < 0.25);
   const wire = state.wires.find(near);
-  const part = !wire && state.placed.find(c => raycaster.intersectObject(c.group, true).length ||
-    allNodes.some(n => n.component === c && raycaster.ray.distanceToPoint(n.pos) < 0.2));
+  const part = !wire && state.placed.find(c => hits(c) ||
+    allNodes.some(n => n.component === c && (flat ? Math.hypot(n.pos.x - bp.x, n.pos.z - bp.z) < 0.35 : raycaster.ray.distanceToPoint(n.pos) < 0.2)));
   if (!wire && !part) return false;
 
   const gone = allNodes.filter(n => n.component === part);
@@ -147,8 +156,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     return;
   }
   if (!state.selectedPart) {
-    const sw = switches().find(c => raycaster.intersectObject(c.group, true).length);
-    if (sw) flip([sw], raycaster.intersectObject(sw.group, true)[0].point);
+    const sw = switches().find(hits);
+    if (sw) flip([sw], renderer.is2D ? boardPoint().setY(0.3) : raycaster.intersectObject(sw.group, true)[0].point);
     return;
   }
 

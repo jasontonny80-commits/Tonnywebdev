@@ -179,11 +179,11 @@ function hubPage(h) {
 
   if (renderer.is2D) {
     const notice = make('div', 'render-notice', '', h);
-    const message = renderer.hasRenderFailure
-      ? '3D cannot be rendered smoothly on this device. The workbench is using its 2D canvas view instead.'
-      : 'The 2D canvas view is enabled. You can switch back to 3D at any time.';
+    const message = renderer.renderNote || (renderer.hasRenderFailure
+      ? '3D could not run smoothly on this device, so the flat 2D view is used.'
+      : 'The flat 2D view is on. You can switch to 3D at any time.');
     make('p', '', message, notice);
-    const retry = make('button', '', 'Try 3D again', notice);
+    const retry = make('button', '', 'Try 3D', notice);
     retry.onclick = () => $('renderMode').click();
   }
 
