@@ -4,13 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Electrical Workbench</title>
-<script src="./_runtime/react.js"></script>
-<script src="./_runtime/react-dom.js"></script>
-<script src="./_runtime/support.js"></script>
-</head>
-<body>
-<x-dc>
-<helmet>
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
 <style>
@@ -18,7 +12,11 @@ body{margin:0}
 a{color:#0B1B33}
 a.btn:focus-visible{outline:3px solid #0B1B33;outline-offset:3px}
 </style>
-</helmet>
+
+</head>
+<body>
+
+
 <div style="background:#EEF2F6;color:#0B1B33;font-family:Archivo,system-ui,sans-serif;line-height:1.5">
 
 <!-- top bar -->
@@ -36,7 +34,7 @@ a.btn:focus-visible{outline:3px solid #0B1B33;outline-offset:3px}
 <h1 style="margin:0 0 20px;font-size:56px;line-height:1.04;font-weight:800;letter-spacing:-0.02em">Wire real circuits. Break nothing.</h1>
 <p style="margin:0 0 32px;font-size:20px;max-width:34em;color:#2B3A52">Electrical Workbench is a circuit simulator for your phone. Place batteries, switches, bulbs and an Arduino on a virtual bench, wire them up, and measure the result with a multimeter.</p>
 <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center">
-<a class="btn" href="{{apkUrl}}" style="display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 28px;background:#B45F1C;color:#fff;font-weight:700;font-size:18px;text-decoration:none;border-radius:8px">
+<a class="btn" href="https://tonnydev2.site/workbench/app-debug.apk" download style="display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 28px;background:#B45F1C;color:#fff;font-weight:700;font-size:18px;text-decoration:none;border-radius:8px">
 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 11 5 5 5-5"></path><path d="M5 20h14"></path></svg>
 Install the app</a>
 <a class="btn" href="#how" style="display:inline-flex;align-items:center;min-height:52px;padding:0 8px;font-weight:700;font-size:17px">See how it works</a>
@@ -110,7 +108,7 @@ Install the app</a>
 <div style="flex:1 1 320px;min-width:260px">
 <h2 style="margin:0 0 16px;font-size:36px;line-height:1.1;font-weight:800;letter-spacing:-0.01em">Install on your Android phone</h2>
 <p style="margin:0 0 24px;font-size:18px;color:#2B3A52">The app is installed from a file, not from Google Play, so Android will ask you to allow it once.</p>
-<a class="btn" href="{{apkUrl}}" style="display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 28px;background:#B45F1C;color:#fff;font-weight:700;font-size:18px;text-decoration:none;border-radius:8px">
+<a class="btn" href="https://tonnydev2.site/workbench/app-debug.apk" download style="display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 28px;background:#B45F1C;color:#fff;font-weight:700;font-size:18px;text-decoration:none;border-radius:8px">
 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 11 5 5 5-5"></path><path d="M5 20h14"></path></svg>
 Download the APK</a>
 </div>
@@ -131,13 +129,6 @@ Download the APK</a>
 </div>
 
 </div>
-</x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"apkUrl":{"editor":"text","default":"https://tonnydev2.site/workbench/app-debug.apk"},"$preview":{"width":1280,"height":2600}}'>
-class Component extends DCLogic {
-renderVals() {
-return { apkUrl: this.props.apkUrl ?? 'https://tonnydev2.site/workbench/app-debug.apk' };
-}
-}
-</script>
+
 </body>
 </html>
