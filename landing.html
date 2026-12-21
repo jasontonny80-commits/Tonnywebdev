@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Electrical Workbench</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0B1B33}
+a.btn:focus-visible{outline:3px solid #0B1B33;outline-offset:3px}
+</style>
+</helmet>
+<div style="background:#EEF2F6;color:#0B1B33;font-family:Archivo,system-ui,sans-serif;line-height:1.5">
+
+<!-- top bar -->
+<div style="max-width:1120px;margin:0 auto;padding:20px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+<div style="display:flex;align-items:center;gap:12px">
+<svg width="36" height="36" viewBox="0 0 24 24" role="img" aria-label="Electrical Workbench logo"><rect width="24" height="24" rx="6" fill="#0B1B33"></rect><path d="M13.2 3.8 6.8 13h4.6l-.8 7.2 6.6-9.4h-4.6z" fill="#E08A3C"></path></svg>
+<span style="font-weight:800;font-size:18px">Electrical Workbench</span>
+</div>
+<span style="font-size:15px;color:#46556B">ELECTRICAL ENGINEERING STUDENTS · Android app</span>
+</div>
+
+<!-- hero -->
+<div style="max-width:1120px;margin:0 auto;padding:32px 24px 64px;display:flex;flex-wrap:wrap;gap:48px;align-items:center">
+<div style="flex:1 1 420px;min-width:280px">
+<h1 style="margin:0 0 20px;font-size:56px;line-height:1.04;font-weight:800;letter-spacing:-0.02em">Wire real circuits. Break nothing.</h1>
+<p style="margin:0 0 32px;font-size:20px;max-width:34em;color:#2B3A52">Electrical Workbench is a circuit simulator for your phone. Place batteries, switches, bulbs and an Arduino on a virtual bench, wire them up, and measure the result with a multimeter.</p>
+<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center">
+<a class="btn" href="{{apkUrl}}" style="display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 28px;background:#B45F1C;color:#fff;font-weight:700;font-size:18px;text-decoration:none;border-radius:8px">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 11 5 5 5-5"></path><path d="M5 20h14"></path></svg>
+Install the app</a>
+<a class="btn" href="#how" style="display:inline-flex;align-items:center;min-height:52px;padding:0 8px;font-weight:700;font-size:17px">See how it works</a>
+</div>
+<p style="margin:18px 0 0;font-size:15px;color:#46556B">Free · Android phones and tablets · Works offline for building circuits</p>
+</div>
+<div style="flex:1 1 420px;min-width:280px">
+<img src="./assets/daf70697e7aee4b648ef0b370ad9a859.jpg" alt="The 2D workbench with a 9V battery, a red LED and two switches on a dotted board, and a multimeter at the right" style="display:block;width:100%;height:auto;border-radius:12px;border:2px solid #0B1B33;box-shadow:10px 10px 0 #C9D3DF">
+</div>
+</div>
+
+<!-- what it does -->
+<div id="how" style="background:#0B1B33;color:#EEF2F6">
+<div style="max-width:1120px;margin:0 auto;padding:72px 24px">
+<h2 style="margin:0 0 40px;font-size:36px;line-height:1.1;font-weight:800;letter-spacing:-0.01em;max-width:16em">Practise the wiring before you touch the real thing</h2>
+<div style="display:flex;flex-wrap:wrap;gap:40px 48px">
+<div style="flex:1 1 300px;min-width:260px"><h3 style="margin:0 0 8px;font-size:21px;color:#F0A864">Build on a virtual bench</h3><p style="margin:0;font-size:17px;color:#D5DEEA">Tap a part, tap the board, then wire it up. Batteries, switches, bulbs, LEDs, resistors, a transistor and a buzzer are all included.</p></div>
+<div style="flex:1 1 300px;min-width:260px"><h3 style="margin:0 0 8px;font-size:21px;color:#F0A864">See the current flow</h3><p style="margin:0;font-size:17px;color:#D5DEEA">Bulbs light up, switches flip and moving arrows show current running from plus to minus on every wire.</p></div>
+<div style="flex:1 1 300px;min-width:260px"><h3 style="margin:0 0 8px;font-size:21px;color:#F0A864">Measure like a technician</h3><p style="margin:0;font-size:17px;color:#D5DEEA">Use the built-in multimeter to check voltage, current and resistance anywhere in your circuit.</p></div>
+<div style="flex:1 1 300px;min-width:260px"><h3 style="margin:0 0 8px;font-size:21px;color:#F0A864">Go from lamps to solar</h3><p style="margin:0;font-size:17px;color:#D5DEEA">Wire a solar panel, charge controller, battery and inverter, then a consumer unit, joint box and socket.</p></div>
+<div style="flex:1 1 300px;min-width:260px"><h3 style="margin:0 0 8px;font-size:21px;color:#F0A864">Program an Arduino</h3><p style="margin:0;font-size:17px;color:#D5DEEA">Write code, upload it and watch an LED blink on a simulated board.</p></div>
+<div style="flex:1 1 300px;min-width:260px"><h3 style="margin:0 0 8px;font-size:21px;color:#F0A864">Save and come back</h3><p style="margin:0;font-size:17px;color:#D5DEEA">Save a build and pick it up later. Sign in to sync your work and share it in the community.</p></div>
+</div>
+</div>
+</div>
+
+<!-- screenshots -->
+<div style="max-width:1120px;margin:0 auto;padding:72px 24px 24px">
+<h2 style="margin:0 0 12px;font-size:36px;line-height:1.1;font-weight:800;letter-spacing:-0.01em">What it looks like</h2>
+<p style="margin:0 0 40px;font-size:18px;color:#2B3A52;max-width:36em">Choose a guided project on the Projects tab, or open an empty board and build your own.</p>
+<div style="display:flex;flex-wrap:wrap;gap:40px;align-items:flex-start">
+<figure style="margin:0;flex:0 1 300px;min-width:240px">
+<img src="./assets/5b420436e26516a0954ead8d2b4ac182.jpg" alt="The app's home screen with the Electrical Workbench title over a 3D bench and a Free build button" style="display:block;width:100%;height:auto;border-radius:20px;border:2px solid #0B1B33">
+<figcaption style="margin-top:12px;font-size:16px;color:#2B3A52">Home: start a free build or resume your last one.</figcaption>
+</figure>
+<figure style="margin:0;flex:0 1 300px;min-width:240px">
+<img src="./assets/60a50ab3a9cfe4c87190e90c1d4a181c.jpg" alt="The Projects screen showing First light and Parallel lamps as beginner projects, and Staircase light and Transistor switch as intermediate" style="display:block;width:100%;height:auto;border-radius:20px;border:2px solid #0B1B33">
+<figcaption style="margin-top:12px;font-size:16px;color:#2B3A52">Projects: guided builds with the parts list and steps.</figcaption>
+</figure>
+<figure style="margin:0;flex:1 1 420px;min-width:280px">
+<img src="./assets/daf70697e7aee4b648ef0b370ad9a859.jpg" alt="The flat 2D view of the board with a 9V battery, a red LED and two switches" style="display:block;width:100%;height:auto;border-radius:12px;border:2px solid #0B1B33">
+<figcaption style="margin-top:12px;font-size:16px;color:#2B3A52">Board, flat 2D view: runs smoothly even on older phones.</figcaption>
+</figure>
+<figure style="margin:0;flex:1 1 420px;min-width:280px">
+<img src="./assets/372a6b1c1f7c7915f765eb7969862518.jpg" alt="The 3D workbench: a wooden table with a green circuit board holding a 9V battery, an LED, a switch and a bulb, and a red multimeter beside it" style="display:block;width:100%;height:auto;border-radius:12px;border:2px solid #0B1B33">
+<figcaption style="margin-top:12px;font-size:16px;color:#2B3A52">Board, 3D view: the full bench with a multimeter. Switch between 2D and 3D with one tap.</figcaption>
+</figure>
+</div>
+</div>
+
+<!-- projects -->
+<div style="max-width:1120px;margin:0 auto;padding:56px 24px 24px">
+<h2 style="margin:0 0 12px;font-size:36px;line-height:1.1;font-weight:800;letter-spacing:-0.01em">Nine guided projects</h2>
+<p style="margin:0 0 28px;font-size:18px;color:#2B3A52">Each project lists the parts you need and the wiring steps.</p>
+<div style="display:flex;flex-wrap:wrap;gap:12px">
+<span style="padding:10px 16px;background:#fff;border:1.5px solid #0B1B33;border-radius:999px;font-size:16px">First light</span>
+<span style="padding:10px 16px;background:#fff;border:1.5px solid #0B1B33;border-radius:999px;font-size:16px">Parallel lamps</span>
+<span style="padding:10px 16px;background:#fff;border:1.5px solid #0B1B33;border-radius:999px;font-size:16px">Staircase light</span>
+<span style="padding:10px 16px;background:#fff;border:1.5px solid #0B1B33;border-radius:999px;font-size:16px">Transistor switch</span>
+<span style="padding:10px 16px;background:#fff;border:1.5px solid #0B1B33;border-radius:999px;font-size:16px">Door bell</span>
+<span style="padding:10px 16px;background:#fff;border:1.5px solid #0B1B33;border-radius:999px;font-size:16px">Solar lamp</span>
+<span style="padding:10px 16px;background:#fff;border:1.5px solid #0B1B33;border-radius:999px;font-size:16px">Solar with inverter</span>
+<span style="padding:10px 16px;background:#fff;border:1.5px solid #0B1B33;border-radius:999px;font-size:16px">Consumer unit and socket</span>
+<span style="padding:10px 16px;background:#fff;border:1.5px solid #0B1B33;border-radius:999px;font-size:16px">Arduino blink</span>
+</div>
+</div>
+
+<!-- install -->
+<div id="install" style="max-width:1120px;margin:0 auto;padding:64px 24px 80px">
+<div style="background:#fff;border:2px solid #0B1B33;border-radius:12px;padding:40px 32px;display:flex;flex-wrap:wrap;gap:40px">
+<div style="flex:1 1 320px;min-width:260px">
+<h2 style="margin:0 0 16px;font-size:36px;line-height:1.1;font-weight:800;letter-spacing:-0.01em">Install on your Android phone</h2>
+<p style="margin:0 0 24px;font-size:18px;color:#2B3A52">The app is installed from a file, not from Google Play, so Android will ask you to allow it once.</p>
+<a class="btn" href="{{apkUrl}}" style="display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 28px;background:#B45F1C;color:#fff;font-weight:700;font-size:18px;text-decoration:none;border-radius:8px">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 11 5 5 5-5"></path><path d="M5 20h14"></path></svg>
+Download the APK</a>
+</div>
+<ol style="flex:1 1 360px;min-width:260px;margin:0;padding-left:24px;font-size:18px">
+<li style="margin-bottom:14px">Tap <b>Download the APK</b> and open the file when it finishes.</li>
+<li style="margin-bottom:14px">If Android blocks it, tap <b>Settings</b> and allow installs from this browser or file manager.</li>
+<li style="margin-bottom:14px">Tap <b>Install</b>, then <b>Open</b>.</li>
+<li>Choose <b>Free build</b> or a project on the Projects tab.</li>
+</ol>
+</div>
+</div>
+
+<div style="background:#0B1B33;color:#D5DEEA">
+<div style="max-width:1120px;margin:0 auto;padding:28px 24px;font-size:15px;display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between">
+<span>Electrical Workbench · ELECTRICAL ENGINEERING STUDENTS</span>
+<span>Questions about the app? Whatsapp on: +256 758123943</span>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"apkUrl":{"editor":"text","default":"https://tonnydev2.site/workbench/android/app-debug.apk"},"$preview":{"width":1280,"height":2600}}'>
+class Component extends DCLogic {
+renderVals() {
+return { apkUrl: this.props.apkUrl ?? 'https://tonnydev2.site/workbench/app-debug.apk' };
+}
+}
+</script>
+</body>
+</html>
