@@ -1,4 +1,4 @@
-name: Unzip workbench7
+name: Unzip workbench/landing
 
 on:
   workflow_dispatch:
@@ -15,8 +15,8 @@ jobs:
 
       - name: Unzip and delete the zip
         run: |
-          if [ ! -f workbench7.zip ]; then
-            echo "workbench7.zip not found in the repo root"
+          if [ ! -f workbench/landing.zip ]; then
+            echo "workbench/landing.zip not found in the repo root"
             exit 1
           fi
           unzip -o workbench/landing.zip
@@ -27,5 +27,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Unzip workbench7.zip and remove the zip"
+          git commit -m "Unzip workbench/landing.zip and remove the zip"
           git push
