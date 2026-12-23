@@ -814,3 +814,5 @@ body.rotated #tutorial { position: absolute; }
 #home img.save-thumb { cursor: pointer; }
 #home div.pic-edit { display: block; margin: 0 0 8px; }
 #home div.pic-edit img.save-thumb { margin-bottom: 6px; }
+
+#home .render-notice .notice-close { padding: 4px 10px; background: transparent; color: inherit; font-size: 22px; line-height: 1; }

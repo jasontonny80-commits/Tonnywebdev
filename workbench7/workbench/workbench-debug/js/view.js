@@ -8,7 +8,7 @@ import { leversUpdate } from './parts/extras.js';
 import { state } from './state.js';
 import { showBox } from './toolbox.js';
 import { $, setStatus } from './ui.js';
-import { awardView } from './score.js';
+import { scoreView } from './rank.js';
 import { clearSelection } from './workbench.js';
 
 export const view = { active: false };
@@ -71,7 +71,7 @@ $('viewBtn').onclick = () => {
   $('meter').classList.add('hidden');
   if (view.active) {
     savedCam = [camera.position.clone(), controls.target.clone()];
-    setTimeout(() => view.active && awardView(), 1500);
+    setTimeout(() => view.active && scoreView(), 1500);
     if (renderer.is2D) {
       const b = sceneBounds();
       frame2D(b.x0 - 1.5, b.z0 - 1.5, b.x1 + 1.5, b.z1 + 1.5);
