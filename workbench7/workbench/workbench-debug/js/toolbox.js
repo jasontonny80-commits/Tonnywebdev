@@ -36,6 +36,7 @@ $('solderBtn').addEventListener('click', (e) => {
 });
 
 $('clearBtn').addEventListener('click', () => {
+  sim.fromSave = false;
   state.placed.forEach(c => scene.remove(c.group));
   state.wires.forEach(w => scene.remove(w.mesh));
   allNodes.forEach(n => scene.remove(n.mesh));
