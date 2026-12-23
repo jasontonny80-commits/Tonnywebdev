@@ -73,12 +73,16 @@ export function evaluate() {
 }
 
 const levelOf = p => p >= 300 ? 'Master' : p >= 100 ? 'Intermediate' : 'Beginner';
+export function getScore() {
+  let s = { points: 10, paid: [] };
+  try { s = JSON.parse(localStorage.getItem(KEY)) || s; } catch (e) { console.warn(e); }
+  return { ...s, level: levelOf(s.points) };
+}
 export function awardView() {
   const { marks, problems, print } = evaluate();
   if (problems.length) return setStatus(`No points: ${problems.join(', ')}.`, 'err');
   if (!marks) return;
-  let s = { points: 10, paid: [] };
-  try { s = JSON.parse(localStorage.getItem(KEY)) || s; } catch (e) { console.warn(e); }
+  const s = getScore();
   if (s.paid.includes(print)) return setStatus(`Already scored. ${s.points} points (${levelOf(s.points)}).`, 'ok');
   s.points += marks; s.paid.push(print);
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { console.warn(e); }
