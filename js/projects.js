@@ -41,6 +41,7 @@ function snapshot() {
 }
 export function restore(data) {
   $('clearBtn').click(); sim.probes = []; drawLeads();
+  sim.fromSave = true;   // saved, shared and community builds earn no rank points
   sim.paint = null; $('alpha').value = 1;
   data.parts.forEach(p => {
     if (p.volt) $('volt').value = p.volt;

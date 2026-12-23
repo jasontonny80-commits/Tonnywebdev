@@ -2,13 +2,13 @@
 // The server must re-check every build before points count on a leaderboard.
 import { links } from './parts/extras.js';
 import { solve } from './simulation.js';
-import { allNodes, state } from './state.js';
+import { allNodes, sim, state } from './state.js';
 import { setStatus } from './ui.js';
 
 const WEIGHT = { battery: 2, resistor: 2, diode: 2, cap: 2, dcbulb: 3, acbulb: 3, led: 3, buzzer: 3, socket: 3,
   switch: 4, switch2: 4, button: 4, motor: 4, pot: 4, ldr: 4, inter: 6, npn: 6, inverter: 7, solar: 7, cc: 7, cu: 7, arduino: 10 };
 const TOGGLES = ['switch', 'switch2', 'button', 'inter'];
-const KEY = 'wb-score';
+const KEY = 'wb-score2';   // new key: clears points earned under the old repeat rule
 
 // One instant of the circuit: how hard each load is driven, and any safety problem
 function measure() {
@@ -78,13 +78,22 @@ export function getScore() {
   try { s = JSON.parse(localStorage.getItem(KEY)) || s; } catch (e) { console.warn(e); }
   return { ...s, level: levelOf(s.points) };
 }
+// Marks this build shares with an already paid one
+const shared = (print, old) => {
+  const read = s => Object.fromEntries(s.split(',').map(x => [x.slice(0, -1), +x.slice(-1)]));
+  const a = read(print), b = read(old);
+  return Object.entries(a).reduce((t, [type, n]) => t + WEIGHT[type] * Math.min(n, b[type] || 0), 0);
+};
 export function awardView() {
+  if (sim.fromSave) return setStatus('Opened from a saved build: no rank points. Clear the board to start from scratch.', 'warn');
   const { marks, problems, print } = evaluate();
   if (problems.length) return setStatus(`No points: ${problems.join(', ')}.`, 'err');
   if (!marks) return;
   const s = getScore();
-  if (s.paid.includes(print)) return setStatus(`Already scored. ${s.points} points (${levelOf(s.points)}).`, 'ok');
-  s.points += marks; s.paid.push(print);
+  // Pay only for what is new compared with the closest build already paid
+  const gain = marks - Math.max(0, ...s.paid.map(old => shared(print, old)));
+  if (gain <= 0) return setStatus(`Nothing new to score. ${s.points} points (${levelOf(s.points)}).`, 'ok');
+  s.points += gain; s.paid.push(print);
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { console.warn(e); }
-  setStatus(`+${marks} points! Total ${s.points} (${levelOf(s.points)}), pending check.`, 'ok');
+  setStatus(`+${gain} points! Total ${s.points} (${levelOf(s.points)}), pending check.`, 'ok');
 }
