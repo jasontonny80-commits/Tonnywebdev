@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Electrical Workbench</string>
+    <string name="title_activity_main">Electrical Workbench</string>
+    <string name="package_name">com.tonnydev.electricalworkbench</string>
+    <string name="custom_url_scheme">com.tonnydev.electricalworkbench</string>
+</resources>

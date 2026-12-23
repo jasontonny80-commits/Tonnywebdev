@@ -1,38 +1,17 @@
 {
+  "name": "Electrical Workbench",
+  "short_name": "Workbench",
+  "description": "A 3D electronics workbench: place parts, solder wires, program an Arduino and test circuits.",
   "id": "./",
-  "name": "Cyber Rubik’s Cube",
-  "short_name": "Cyber Cube",
-  "description": "A neon 3D Rubik’s Cube with a beginner course, puzzles and daily challenges.",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#070a18",
-  "theme_color": "#070a18",
-  "categories": [
-    "games",
-    "puzzle",
-    "education"
-  ],
-  "lang": "en",
+  "background_color": "#0a1226",
+  "theme_color": "#0a1226",
+  "categories": ["education", "utilities"],
   "icons": [
-    {
-      "src": "icons/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icons/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icons/icon-maskable-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
