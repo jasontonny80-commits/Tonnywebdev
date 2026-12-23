@@ -128,6 +128,7 @@ function projectCard(p, onStart) {
 // ==================== Home hub and its pages ====================
 // The hub shows five cards. Each card opens its own page; the Back button (or the phone's back key) returns.
 let view = 'hub';
+let noticeClosed = false;
 const close = () => { $('home').classList.add('hidden'); document.querySelector('nav.tabbar')?.classList.add('hidden'); window.WBSetOrientation?.(true); document.dispatchEvent(new Event('board-opened')); };
 
 function openData(data) {
@@ -177,7 +178,7 @@ function hubPage(h) {
   me.onclick = () => go('account');
   if (u?.username && cloudState() === 'ready') listShared().then(a => { if (a.length) dot.classList.remove('hidden'); }).catch(() => {});
 
-  if (renderer.is2D) {
+  if (renderer.is2D && !noticeClosed) {
     const notice = make('div', 'render-notice', '', h);
     const message = renderer.renderNote || (renderer.hasRenderFailure
       ? '3D could not run smoothly on this device, so the flat 2D view is used.'
@@ -185,6 +186,9 @@ function hubPage(h) {
     make('p', '', message, notice);
     const retry = make('button', '', 'Try 3D', notice);
     retry.onclick = () => $('renderMode').click();
+    const shut = make('button', 'notice-close', '×', notice);
+    shut.type = 'button'; shut.setAttribute('aria-label', 'Close this message');
+    shut.onclick = () => { noticeClosed = true; notice.remove(); };
   }
 
   // hero
