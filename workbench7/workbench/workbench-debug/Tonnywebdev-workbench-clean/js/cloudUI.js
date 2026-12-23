@@ -1,5 +1,6 @@
 // Home-screen pieces for the cloud: account bar, per-save cloud actions, Shared with me, Community.
 // All text from other users goes in with textContent, never innerHTML.
+import { getScore } from './score.js';
 import {
   addShare, cloudConfigured, cloudOffline, cloudState, cloudUser, deleteBuild, fetchBuild, listCommunity, listCommunityMessages, recordViews, setLike, uploadAvatar, removeAvatar, postCommunityMessage, deleteCommunityMessage, listMine, listSent, listShared,
   listShares, removeShare, reportBuild, saveUsername, saveDetails, sendCode, setVisibility, signOut, uploadBuild, verifyCode, LEVELS, PLANS,
@@ -137,8 +138,10 @@ function profileCard(box, u, rerender, offline = false) {
   const name = labelled(form, 'Name', field(form, 'text', 'Your name', { maxLength: 60, value: u.name, autocomplete: 'name', autocapitalize: 'words' }), 'Shown in bold beside your username on public builds and posts.');
   labelled(form, 'Username', field(form, 'text', '', { value: '@' + u.username, readOnly: true }), 'Shown in the community and on builds you share.');
   labelled(form, 'Email', field(form, 'email', '', { value: u.email || '', readOnly: true }), 'Private. Used only to sign you in.');
-  const level = labelled(form, 'Level', levelSelect(u.level));
-  const save = btn('Save profile', form, () => run(save, msg, async () => { await saveDetails({ name: name.value, level: level.value }); say(msg, 'Profile saved.', true); }), 'home-btn small');
+  const score = getScore(), rank = document.createElement('input');
+  rank.readOnly = true; rank.value = `${score.level} (${score.points})`;
+  labelled(form, 'Level and rank points (this device, pending)', rank);
+  const save = btn('Save profile', form, () => run(save, msg, async () => { await saveDetails({ name: name.value, level: u.level }); say(msg, 'Profile saved.', true); }), 'home-btn small');
   const act = div('profile-actions', card);
   const out = btn('Sign out', act, () => signOut());
   if (offline) {
