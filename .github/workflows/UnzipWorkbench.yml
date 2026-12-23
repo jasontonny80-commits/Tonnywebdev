@@ -15,17 +15,17 @@ jobs:
 
       - name: Unzip and delete the zip
         run: |
-          if [ ! -f workbench7/workbench/workbench.zip ]; then
-            echo "workbench7/workbench/workbench.zip not found in the repo root"
+          if [ ! -f workbench7/workbench/workbench-debug.zip ]; then
+            echo "workbench7/workbench/workbench-debug.zip not found in the repo root"
             exit 1
           fi
-          unzip -o workbench7/workbench/workbench.zip
-          rm workbench7/workbench/workbench.zip
+          unzip -o workbench7/workbench/workbench-debug.zip
+          rm workbench7/workbench/workbench-debug.zip
 
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Unzip workbench7/workbench/workbench.zip and remove the zip"
+          git commit -m "Unzip workbench7/workbench/workbench-debug.zip and remove the zip"
           git push
