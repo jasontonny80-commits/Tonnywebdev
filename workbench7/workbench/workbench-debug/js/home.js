@@ -3,6 +3,7 @@ import { drawLeads } from './meter.js';
 import { cloudConfigured, cloudState, cloudUser, initCloud, listShared, onCloudChange } from './cloud.js';
 import { pictureBlob, blobToDataURL } from './images.js';
 import { accountBar, attachCloud, avatarEl, communitySection, sentSection, sharedSection } from './cloudUI.js';
+import { membersButton } from './members.js';
 import { PROJECTS, guide, readSaves, restore, writeSaves } from './projects.js';
 import { sim, state } from './state.js';
 import { $, el } from './ui.js';
@@ -310,6 +311,7 @@ function projectsPage(h) {
 // ---- community ----
 function communityPage(h) {
   pageShell(h, 'Community', 'Builds published by other people. Open one to look around, or save a copy to edit.');
+  if (cloudConfigured) membersButton(h);
   if (!cloudConfigured) return note(h, 'The community is not set up yet.');
   communitySection(h, openData, render, false);
 }
