@@ -87,6 +87,7 @@ async function setSession(session) {
       if (error && !cloudOfflineError(error)) ({ data, error } = await sb.from('profiles').select('id,username').eq('id', id).maybeSingle());   // pictures not set up yet
       if (!error && data) profile = data;
     } catch (error) { if (!cloudOfflineError(error)) throw error; }
+    await loadRanks();
     // New account: the username typed on the sign-up form travels in the sign-in link's metadata.
     const wanted = session.user.user_metadata?.username;
     if (!profile && wanted) { try { await saveUsername(wanted, true); } catch (e) { console.warn('Username not saved yet:', e.message); } }
@@ -440,6 +441,7 @@ const likeCount = row => Array.isArray(row.likes) ? (row.likes[0]?.count ?? 0) :
 async function communityNames(ids) {
   const unique = [...new Set(ids)];
   if (!unique.length) return new Map();
+  await loadRanks();
   const { data, error } = await need().from('community_names').select('id,full_name').in('id', unique);
   if (error?.code === '42P01' || error?.code === 'PGRST205') {
     console.warn('Community names are not set up yet. Run supabase/profile_details.sql.');
@@ -505,4 +507,21 @@ export async function postCommunityMessage(message) {
 export async function deleteCommunityMessage(id) {
   const { error } = await need().from('community_messages').delete().eq('id', id);
   fail(error);
+}
+
+// ---------- ranks ----------
+let ranks = null;   // username -> points
+export async function loadRanks() {
+  try {
+    const { data, error } = await need().from('ranks').select('points,profiles(username)');
+    if (!error) ranks = new Map(data.map(r => [r.profiles?.username, r.points]));
+  } catch (e) { console.warn('Ranks not loaded:', e); }
+}
+export const pointsOf = name => ranks ? ranks.get(name) ?? 10 : null;
+export const tag = name => pointsOf(name) === null ? '@' + name : `@${name} (${pointsOf(name)})`;
+export async function submitBuild(build) {
+  const { data, error } = await need().functions.invoke('score', { body: build });
+  if (error) throw error;
+  await loadRanks();
+  return data;
 }

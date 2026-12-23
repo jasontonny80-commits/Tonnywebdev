@@ -5,7 +5,7 @@ import { solve } from './simulation.js';
 import { allNodes, sim, state } from './state.js';
 import { setStatus } from './ui.js';
 
-const WEIGHT = { battery: 2, resistor: 2, diode: 2, cap: 2, dcbulb: 3, acbulb: 3, led: 3, buzzer: 3, socket: 3,
+export const WEIGHT = { battery: 2, resistor: 2, diode: 2, cap: 2, dcbulb: 3, acbulb: 3, led: 3, buzzer: 3, socket: 3,
   switch: 4, switch2: 4, button: 4, motor: 4, pot: 4, ldr: 4, inter: 6, npn: 6, inverter: 7, solar: 7, cc: 7, cu: 7, arduino: 10 };
 const TOGGLES = ['switch', 'switch2', 'button', 'inter'];
 const KEY = 'wb-score2';   // new key: clears points earned under the old repeat rule
