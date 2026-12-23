@@ -272,6 +272,11 @@ function remoteRow(list, b, { open, rerender, msg, canReport, showWho = true }) 
   if (pic) { pic.className = 'post-image'; pic.alt = ''; pic.loading = 'lazy'; pic.decoding = 'async'; pic.src = b.image; pic.onerror = () => pic.remove(); list.appendChild(pic); }
   const row = div('save-row', list);
   const counted = () => { if (!b.mine && b.views !== null && b.views !== undefined) recordViews('build', [b.id]); };
+  // In the community feed a view counts as soon as the post is on screen
+  if (!showWho && typeof IntersectionObserver !== 'undefined') {
+    const seen = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) { seen.disconnect(); counted(); } }, { threshold: 0.6 });
+    seen.observe(row);
+  }
   const load = btn(b.name, row, () => run(load, msg, async () => { const r = await fetchBuild(b.id); counted(); open(r.data); }), 'save-load');
   if (pic) pic.onclick = () => load.click();
   if (showWho) { const who = document.createElement('span'); who.className = 'who'; who.textContent = tag(b.author); row.appendChild(who); }

@@ -420,7 +420,7 @@ export async function setLike(kind, id, on) {
 // Each post counts once per device, and never your own.
 export async function recordViews(kind, ids) {
   if (!sb || cloudOffline() || !ids.length) return;
-  const key = 'wb-views-' + kind;
+  const key = `wb-views-${kind}-${userId || 'guest'}`;   // remembered per account
   let seen = [];
   try { seen = JSON.parse(localStorage.getItem(key) || '[]'); } catch { /* ignore */ }
   const fresh = ids.map(String).filter(id => !seen.includes(id));
