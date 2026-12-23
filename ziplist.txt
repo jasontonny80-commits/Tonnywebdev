@@ -1,1 +1,1 @@
-workbench/landing.zip
+workbench7/workbench/workbench-debug.zip
