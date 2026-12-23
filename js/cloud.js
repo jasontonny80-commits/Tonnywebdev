@@ -92,6 +92,7 @@ async function setSession(session) {
     const wanted = session.user.user_metadata?.username;
     if (!profile && wanted) { try { await saveUsername(wanted, true); } catch (e) { console.warn('Username not saved yet:', e.message); } }
     if (profile) await loadDetails();
+    if (profile) sb.rpc('touch_seen').then(() => {}, () => {});   // for the active-members count
     await cacheUserSnapshot();
   }
   emit();
@@ -524,4 +525,11 @@ export async function submitBuild(build) {
   if (error) throw error;
   await loadRanks();
   return data;
+}
+
+export async function listMembers() {
+  await initCloud();
+  const { data, error } = await need().rpc('members');
+  if (error) throw new Error(error.message);
+  return data.map(m => ({ username: m.username, name: m.full_name, avatar: avatarUrl(m.id, m.avatar_at), points: m.points, active: m.active }));
 }
