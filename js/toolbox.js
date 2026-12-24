@@ -4,31 +4,52 @@ import { makeGhost } from './ghost.js';
 import { allNodes, sim, state } from './state.js';
 import { $, log, setStatus } from './ui.js';
 import { clearSelection } from './workbench.js';
+import { hasValues, showValuePicker, hide as hidePicker } from './valuePicker.js';
 
 const tray = $('tray'), toggle = $('toggle'), ui = $('ui');
 const partButtons = document.querySelectorAll('#ui button[data-part]');
 
+function startPlacing(part) {
+  clearSelection();
+  state.selectedPart = part;
+  const btn = ui.querySelector(`button[data-part="${part}"]`);
+  if (btn) btn.classList.add('active');
+  // also highlight group-page buttons that share the part
+  ui.querySelectorAll(`button[data-icon="${part}"]`).forEach(b => b.classList.add('active'));
+  if (part !== 'wire' && part !== 'iron') {
+    state.ghost = makeGhost(part);
+    scene.add(state.ghost);
+  }
+  if (part === 'wire') {
+    setStatus('Wire mode: click two nodes on the board to solder them together.', '');
+  } else {
+    setStatus(`Placing ${part}. Move mouse over the board and click to place.`, '');
+  }
+}
+
+function pickPart(part) {
+  const same = state.selectedPart === part;
+  clearSelection();
+  hidePicker();
+  if (same) return setStatus('Tool put down.');
+
+  if (hasValues(part)) {
+    showValuePicker(part, (type) => {
+      startPlacing(type);
+    });
+    setStatus(`Choose a value for ${part}, then place it on the board.`, '');
+    return;
+  }
+  startPlacing(part);
+}
+
 partButtons.forEach(btn => {
-  btn.addEventListener('click', () => {
-    const same = state.selectedPart === btn.dataset.part;
-    clearSelection();
-    if (same) return setStatus('Tool put down.');
-    state.selectedPart = btn.dataset.part;
-    btn.classList.add('active');
-    if (btn.dataset.part !== 'wire' && btn.dataset.part !== 'iron') {
-      state.ghost = makeGhost(btn.dataset.part);
-      scene.add(state.ghost);
-    }
-    if (btn.dataset.part === 'wire') {
-      setStatus('Wire mode: click two nodes on the board to solder them together.', '');
-    } else {
-      setStatus(`Placing ${btn.dataset.part}. Move mouse over the board and click to place.`, '');
-    }
-  });
+  btn.addEventListener('click', () => pickPart(btn.dataset.part));
 });
 
 $('solderBtn').addEventListener('click', (e) => {
   clearSelection();
+  hidePicker();
   state.selectedPart = 'iron';
   e.currentTarget.classList.add('active');
   setStatus('Iron active: click a node, then another node to solder a wire.', '');
@@ -45,6 +66,7 @@ $('clearBtn').addEventListener('click', () => {
   allNodes.length = 0;
   state.solderFirst = null;
   clearSelection();
+  hidePicker();
   setStatus('Board cleared.', '');
   log('Cleared board', 'warn');
 });
@@ -58,7 +80,12 @@ export function showBox(show) {
 }
 toggle.addEventListener('click', () => showBox(!tray.classList.contains('open')));
 $('trayClose').addEventListener('click', () => showBox(false));
-addEventListener('keydown', e => { if (e.key === 'Escape') showBox(false); });
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    showBox(false);
+    hidePicker();
+  }
+});
 // close after picking, so the board stays clear
 ui.addEventListener('click', e => { if (e.target.closest('button')) showBox(false); });
 
@@ -88,33 +115,32 @@ const groups = {
   '🔋 Power':   ['battery','inverter'],
   '💡 Lights':  ['led','dcbulb','acbulb'],
   '🔀 Switches':['switch','switch2','inter','button','ldr'],
-  '🧩 Parts':   ['resistor','diode','cap','pot','motor','node','npn','buzzer'],
+  '🧩 Parts':   ['resistor','diode','cap','pot','motor','node','npn','buzzer','zener','fuse','transformer'],
+  '🧠 Logic':   ['gate','seg7','ne555'],
   '🟦 Boards':  ['arduino'],
 };
 const partBtn = p => ui.querySelector(`button[data-part="${p}"]`);
-const make = (text, onclick) => {
-  const b = document.createElement('button'); b.textContent = text; b.onclick = onclick; ui.appendChild(b); return b;
+const make = (text, onclick, icon) => {
+  const b = document.createElement('button'); b.textContent = text; b.onclick = onclick; b.dataset.icon = icon || ''; ui.appendChild(b); return b;
 };
 const stay = f => e => { e.stopPropagation(); f(); };
 const pages = {}, cats = [];
+const GROUP_ICON = { '☀️ Solar': 'solar', '🏠 Wiring': 'cu', '🔋 Power': 'battery', '💡 Lights': 'lamp', '🔀 Switches': 'switch', '🧩 Parts': 'resistor', '🟦 Boards': 'arduino', '🧠 Logic': 'gate' };
+const TRAY = 'transformer pot npn jbox node button ldr socket arduino dcbulb acbulb ne555 gate seg7 led fuse inter wire iron diode zener cap solar cc battery cu lamp resistor motor buzzer switch switch2 inverter clear'.split(' ');
+const ALIAS = { sla: 'battery', solderBtn: 'iron', clearBtn: 'clear' };
 
 for (const [name, parts] of Object.entries(groups)) {
   pages[name] = [make('⬅ Back', stay(() => open()))];
   for (const p of parts) {
-    const select = p === 'battery' ? $('volt') : p === 'resistor' ? $('ohm') : null;
-    if (!select) { pages[name].push(partBtn(p)); ui.appendChild(partBtn(p)); continue; }
-    partBtn(p).style.display = 'none';
-    [...select.options].forEach(o => pages[name].push(make(
-      p === 'battery' ? `🔋 ${o.value}V` : `▭ ${o.value}Ω`,
-      () => {
-        select.value = o.value;
-        clearSelection();
-        partBtn(p === 'battery' && o.value === '12' ? 'sla' : p).click();
-      }
-    )));
-    select.parentElement.style.display = 'none';
+    // hide the original battery/resistor selects; values come from the picker
+    if (p === 'battery' || p === 'resistor') {
+      const select = p === 'battery' ? $('volt') : $('ohm');
+      if (select && select.parentElement) select.parentElement.style.display = 'none';
+    }
+    pages[name].push(partBtn(p));
+    ui.appendChild(partBtn(p));
   }
-  cats.push(make(name, stay(() => open(name))));
+  cats.push(make(name, stay(() => open(name)), GROUP_ICON[name]));
 }
 function open(name) {
   Object.values(pages).flat().forEach(b => b.style.display = 'none');
@@ -135,12 +161,18 @@ ui.querySelectorAll('button').forEach(b => {
     Object.assign(document.createElement('span'), { className: 'ico', textContent: m[1] }),
     Object.assign(document.createElement('span'), { className: 'lbl', textContent: m[2] }),
   );
+  const key = b.dataset.icon || b.dataset.part || b.id, icon = ALIAS[key] || key;
+  if (m[2] !== 'Back' && TRAY.includes(icon)) {
+    b.classList.add('pic');                 // picture fills the button, name sits on top
+    b.querySelector('.ico').replaceChildren(
+      Object.assign(new Image(), { src: `images/tray/${icon}.png`, alt: '', draggable: false }));
+  }
   if (m[2] === 'Back') { b.classList.add('back'); b.querySelector('.ico').textContent = '←'; }
 });
 
 // ---------- Stop button ----------
 const done = $('done');
-done.onclick = () => { clearSelection(); setStatus('Tool put down.'); };
+done.onclick = () => { clearSelection(); hidePicker(); setStatus('Tool put down.'); };
 setInterval(() => {
   const tool = state.selectedPart;
   done.classList.toggle('hidden', !tool || tool === 'probe');

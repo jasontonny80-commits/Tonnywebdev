@@ -1,5 +1,6 @@
 // Every other part type (the `extra` factory table) and the terminal-link rules.
 import * as THREE from 'three';
+import { advanced } from './advanced.js';
 import { resetBoard } from '../arduino.js';
 import { makeArduinoBoard } from './arduinoBoard.js';
 import { makeBulb } from './bulbModel.js';
@@ -13,6 +14,7 @@ import { sim } from '../state.js';
 const bulb = type => makeBulb(type, sim.paint !== null ? sim.bulbColor : undefined);
 
 export const extra = {
+  ...advanced,
   npn: () => makeTransistor(),
   buzzer: () => {
     const c = part('buzzer', 1.6, 1, 0x334155, [['a',-0.7,0,'+'],['b',0.7,0,'−']]);
@@ -56,9 +58,9 @@ export const extra = {
     const c = part('motor', 1.6, 1, 0x334155, [['a',-0.9,0,'M+'],['b',0.9,0,'M−']]);
     tube(c, 0.45, 1, 0xc0c8d4, true);
     c.fan = new THREE.Group(); c.fan.position.y = 1.2; c.group.add(c.fan);
-    for (const turn of [0, Math.PI/2]) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(1.4,0.05,0.2), M(0x2563eb));
-      blade.rotation.y = turn; c.fan.add(blade);
+    for (let i = 0; i < 3; i++) {   // one red blade, so the direction is always readable
+      const arm = new THREE.Group(); arm.rotation.y = i * Math.PI * 2 / 3; c.fan.add(arm);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.7,0.05,0.22), M(i ? 0x2563eb : 0xdc2626)); blade.position.x = 0.35; arm.add(blade);
     }
     return c;
   },

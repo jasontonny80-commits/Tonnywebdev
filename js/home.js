@@ -49,7 +49,7 @@ const PART_NAME = {
   acbulb: 'AC bulb', npn: 'NPN transistor', button: 'Push button', buzzer: 'Buzzer',
   arduino: 'Arduino board', solar: 'Solar panel', cc: 'Charge controller',
   inverter: 'Inverter', cu: 'Consumer unit', jbox: 'Joint box', socket: '13A socket',
-  motor: 'Motor', pot: 'Potentiometer', ldr: 'Light sensor',
+  motor: 'Motor', zener: 'Zener diode', fuse: 'Fuse', transformer: 'Transformer', gate: 'Logic gate', seg7: '7-segment display', ne555: '555 timer', pot: 'Potentiometer', ldr: 'Light sensor',
 };
 
 // One image per project (resized copies of your artwork in images/cards).

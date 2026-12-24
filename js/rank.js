@@ -40,7 +40,7 @@ export async function scoreView() {
   if (sim.fromSave || !cloudUser()?.username || evaluate().problems.length) return awardView();
   const build = {
     parts: state.placed.map(c => ({ type: c.type, roles: allNodes.filter(n => n.component === c).map(n => n.role),
-      volt: c.volt, ohm: c.ohm, closed: c.closed, turn: c.turn, sun: c.sun, sw: c.sw, on: c.on, modes: c.modes, out: c.out })),
+      mode: c.mode, volt: c.volt, ohm: c.ohm, closed: c.closed, turn: c.turn, sun: c.sun, sw: c.sw, on: c.on, modes: c.modes, out: c.out })),
     wires: state.wires.map(w => [w.a, w.b].map(n => [state.placed.indexOf(n.component), n.role])),
   };
   const { marks } = evaluate();

@@ -9,6 +9,7 @@ export const state = {
   ghost: null,          // preview mesh
   iron: null,           // iron mesh
   ironActive: false,
+  pendingValues: {},    // last chosen values per part type { battery: { volt: 9 }, ... }
 };
 
 // ==================== Node registry ====================

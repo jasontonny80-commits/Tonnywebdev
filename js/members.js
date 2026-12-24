@@ -21,7 +21,7 @@ export function membersButton(home) {
   }).catch(e => console.warn('Members not loaded:', e));
   button.onclick = async () => {
     if (!list.length) await loading;
-    open(home, list);
+    open(document.getElementById('home'), list);   // the whole page, not just the short content block
   };
 }
 
