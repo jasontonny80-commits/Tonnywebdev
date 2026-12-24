@@ -1,3 +1,4 @@
+import { GATES, RATIOS } from './parts/advanced.js';
 // View-project mode: flipping switches and moving the camera.
 import * as THREE from 'three';
 import { checkCircuit } from './circuit.js';
@@ -17,10 +18,16 @@ let savedCam;
 export const switches = () => state.placed.filter(c =>
   c.type === 'solar' || c.type === 'arduino' || c.type === 'socket' || c.type === 'cu' ||
   c.type === 'ldr' || c.type === 'pot' || c.type === 'button' ||
-  c.type === 'switch' || c.type === 'switch2' || c.type === 'inter');
+  c.type === 'switch' || c.type === 'switch2' || c.type === 'inter' ||
+  c.type === 'fuse' || c.type === 'transformer' || c.type === 'gate');
 
 export function flip(list, point) {
   list.forEach(c => {
+    if (c.type === 'fuse') { c.blown = false; c.heat = 0; setTimeout(() => setStatus('Fuse replaced.'), 0); return; }
+    if (c.type === 'transformer' || c.type === 'gate') {
+      const names = c.type === 'gate' ? Object.keys(GATES) : RATIOS.map(r => r[0]);
+      c.mode = (c.mode + 1) % names.length; setTimeout(() => setStatus(names[c.mode]), 0); return;
+    }
     if (c.type === 'solar') { c.sun = c.sun >= 1 ? 0.5 : c.sun > 0 ? 0 : 1; setTimeout(() => setStatus(`Sunlight ${c.sun * 100}%`), 0); return; }
     if (c.type === 'arduino') { resetBoard(c); setTimeout(() => setStatus('Arduino reset.'), 0); return; }
     if (c.type === 'socket') { c.closed = !c.closed; c.lamp.visible = c.closed; return; }

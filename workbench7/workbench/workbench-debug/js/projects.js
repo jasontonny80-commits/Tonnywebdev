@@ -33,7 +33,8 @@ let current = null;
 
 function snapshot() {
   return {
-    parts: state.placed.map(c => ({ t: c.kind || c.type, sun: c.sun, sw: c.sw, x: c.group.position.x, z: c.group.position.z, closed: c.closed, turn: c.turn, volt: c.volt, ohm: c.ohm,
+    parts: state.placed.map(c => ({ t: c.kind || c.type, sun: c.sun, sw: c.sw, x: c.group.position.x, z: c.group.position.z, closed: c.closed, turn: c.turn, mode: c.mode, volt: c.volt, ohm: c.ohm,
+      uf: c.uf, amp: c.amp, primary: c.primary, secondary: c.secondary, ratio: c.ratio, vz: c.vz,
       color: (m => (Array.isArray(m) ? m[0] : m)?.color?.getHex())((c.dome || c.group.getObjectByProperty('isMesh', true))?.material) })),
     wires: state.wires.map(w => [w.a, w.b].map(n => [state.placed.indexOf(n.component), n.role])),
     code: $('code').value,
@@ -46,6 +47,16 @@ export function restore(data) {
   data.parts.forEach(p => {
     if (p.volt) $('volt').value = p.volt;
     if (p.ohm) $('ohm').value = p.ohm;
+    // restore configurable values so placeComponent picks them up
+    const pv = {};
+    if (p.volt != null) pv.volt = p.volt;
+    if (p.ohm != null) pv.ohm = p.ohm;
+    if (p.uf != null) pv.uf = p.uf;
+    if (p.amp != null) pv.amp = p.amp;
+    if (p.primary != null) pv.primary = p.primary;
+    if (p.secondary != null) pv.secondary = p.secondary;
+    if (p.vz != null) pv.vz = p.vz;
+    if (Object.keys(pv).length) state.pendingValues[p.t] = { ...(state.pendingValues[p.t] || {}), ...pv };
     placeComponent(p.t, new THREE.Vector3(p.x, 0, p.z));
     const c = state.placed.at(-1);
     // Some parts use several materials or one without a colour: skip those instead of failing the whole build.
@@ -53,6 +64,7 @@ export function restore(data) {
     const mat = Array.isArray(mesh?.material) ? mesh.material[0] : mesh?.material;
     if (Number.isFinite(p.color)) { mat?.color?.setHex(p.color); c.light?.color?.setHex(p.color); }
     if (p.sun !== undefined) c.sun = p.sun;
+    if (p.mode !== undefined) c.mode = p.mode;
     if (p.sw) { c.sw = p.sw; leversUpdate(c); }
     if (p.turn !== undefined && c.type === 'pot') { c.turn = p.turn; c.pivot.rotation.y = (0.5 - p.turn) * 4.7; }
     if (p.closed && c.type !== 'button') flip([c]);

@@ -3,6 +3,76 @@
 // scripts/score-function.js
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+// js/parts/advanced-core.js
+var MOTOR = { R: 20, K: 0.018, J: 6e-6, Tf: 9e-4 };
+var RATIOS = [["230\u219212V", 12 / 230], ["Down 2:1", 0.5], ["Up 1:2", 2]];
+var GATES = { AND: (a, b) => a && b, OR: (a, b) => a || b, NOT: (a) => !a, NAND: (a, b) => !(a && b), NOR: (a, b) => !(a || b), XOR: (a, b) => a !== b };
+var SEGS = ["a", "b", "c", "d", "e", "f", "g"];
+function stamp(of, R, I, t) {
+  const load2 = (c, a, b, r) => R(t(c, a), t(c, b), r);
+  of("fuse").forEach((c) => load2(c, "a", "b", c.blown ? 1e9 : 0.5));
+  of("gate").forEach((c) => {
+    load2(c, "a", "gnd", 1e5);
+    load2(c, "b", "gnd", 1e5);
+    load2(c, "vcc", "gnd", 1e4);
+    load2(c, c.out ? "vcc" : "gnd", "y", 50);
+  });
+  of("ne555").forEach((c) => {
+    load2(c, "vcc", "gnd", 15e3);
+    load2(c, "vcc", "rst", 1e5);
+    load2(c, "vcc", "trig", 1e6);
+    load2(c, "thr", "gnd", 1e6);
+    load2(c, "dis", "gnd", c.q ? 1e8 : 20);
+    load2(c, c.q ? "vcc" : "gnd", "out", 20);
+  });
+  of("zener").forEach((c) => {
+    const a = t(c, "anode"), k = t(c, "cathode");
+    if (c.z === 1) {
+      R(a, k, 5);
+      I(a, k, 0.7 / 5);
+    }
+    if (c.z === -1) {
+      R(a, k, 5);
+      I(k, a, 5.1 / 5);
+    }
+  });
+  of("seg7").forEach((c) => SEGS.forEach((s, i) => {
+    const a = t(c, s), k = t(c, "com");
+    if (c.d[i]) {
+      R(a, k, 150);
+      I(a, k, 2 / 150);
+    }
+  }));
+}
+function settle(of, V, t) {
+  let changed = false;
+  of("zener").forEach((c) => {
+    const v = V[t(c, "anode")] - V[t(c, "cathode")];
+    const z = v > (c.z === 1 ? 0.699 : 0.7) ? 1 : v < -(c.z === -1 ? 5.099 : 5.1) ? -1 : 0;
+    if (z !== (c.z || 0)) {
+      c.z = z;
+      changed = true;
+    }
+  });
+  of("seg7").forEach((c) => SEGS.forEach((s, i) => {
+    const on = V[t(c, s)] - V[t(c, "com")] > (c.d[i] ? 1.999 : 2);
+    if (on !== !!c.d[i]) {
+      c.d[i] = on;
+      changed = true;
+    }
+  }));
+  return changed;
+}
+function latch(of, dc, ac) {
+  of("transformer").forEach((c) => {
+    c.live = Math.abs(ac(c, "p1", "p2")) > (c.live ? 0.2 : 1);
+  });
+  of("gate").forEach((c) => {
+    const vcc = dc(c, "vcc", "gnd"), high = (r) => dc(c, r, "gnd") > vcc / 2;
+    c.out = vcc > 3 && !!GATES[Object.keys(GATES)[c.mode || 0]](high("a"), high("b"));
+  });
+}
+
 // js/parts/extras.js
 function links(c) {
   if (c.type === "cu") return [...c.sw[0] ? [["nin", "nb"]] : [], ["ein", "eb"], ...c.sw[0] && c.sw[1] ? [["lin", "l1"]] : [], ...c.sw[0] && c.sw[2] ? [["lin", "l2"]] : []];
@@ -48,15 +118,16 @@ var sim = {
 
 // js/simulation.js
 function solve(powered, testA, testB, dt, phase = 1) {
-  const n = allNodes.length, id = (x) => allNodes.indexOf(x);
+  const tx = state.placed.filter((c) => c.type === "transformer");
+  const n = allNodes.length, size = n + tx.length, id = (x) => allNodes.indexOf(x);
   const term = (c, role) => id(allNodes.find((q) => q.component === c && q.role === role));
   const of = (t) => state.placed.filter((c) => c.type === t);
   const valves = powered ? [...of("led"), ...of("diode"), ...of("npn"), ...of("cc")] : [];
   valves.forEach((d) => d.on ??= d.type !== "npn");
   let V = [];
   for (let pass = 0; pass < 20; pass++) {
-    const G = [...Array(n)].map((_, i) => {
-      const row = Array(n + 1).fill(0);
+    const G = [...Array(size)].map((_, i) => {
+      const row = Array(size + 1).fill(0);
       row[i] = 1e-9;
       return row;
     });
@@ -68,13 +139,36 @@ function solve(powered, testA, testB, dt, phase = 1) {
       G[b][a] -= g;
     };
     const I = (into, out, i) => {
-      G[into][n] += i;
-      G[out][n] -= i;
+      G[into][size] += i;
+      G[out][size] -= i;
     };
     state.wires.forEach((w) => R(id(w.a), id(w.b), 0.01));
     state.placed.forEach((c) => links(c).forEach(([a, b]) => R(term(c, a), term(c, b), 0.01)));
     of("resistor").forEach((c) => R(term(c, "a"), term(c, "b"), c.ohm || 220));
-    of("motor").forEach((c) => R(term(c, "a"), term(c, "b"), 60));
+    of("motor").forEach((c) => {
+      const a = term(c, "a"), b = term(c, "b");
+      R(a, b, MOTOR.R);
+      if (powered) I(a, b, MOTOR.K * (c.w || 0) / MOTOR.R);
+    });
+    stamp(of, R, I, term);
+    tx.forEach((c, k) => {
+      const [p1, p2, s1, s2] = ["p1", "p2", "s1", "s2"].map((r) => term(c, r)), j = n + k, N = RATIOS[c.mode || 0][1];
+      if (!c.live) {
+        R(p1, p2, 500);
+        G[j][j] = 1;
+        return;
+      }
+      R(p1, p2, 2e3);
+      G[s1][j] += 1;
+      G[s2][j] -= 1;
+      G[p1][j] -= N;
+      G[p2][j] += N;
+      G[j][s1] += 1;
+      G[j][s2] -= 1;
+      G[j][p1] -= N;
+      G[j][p2] += N;
+      G[j][j] -= 1;
+    });
     if (powered) {
       of("battery").forEach((c) => {
         const p = term(c, "plus"), m = term(c, "minus");
@@ -148,12 +242,12 @@ function solve(powered, testA, testB, dt, phase = 1) {
     of("buzzer").forEach((c) => R(term(c, "a"), term(c, "b"), 200));
     of("ldr").forEach((c) => R(term(c, "a"), term(c, "b"), c.closed ? 1e5 : 500));
     if (testA) I(id(testA), id(testB), 1);
-    for (let c = 0; c < n; c++) for (let r = 0; r < n; r++) if (r !== c && G[r][c]) {
+    for (let c = 0; c < size; c++) for (let r = 0; r < size; r++) if (r !== c && G[r][c]) {
       const f = G[r][c] / G[c][c];
-      for (let k = c; k <= n; k++) G[r][k] -= f * G[c][k];
+      for (let k = c; k <= size; k++) G[r][k] -= f * G[c][k];
     }
-    V = G.map((row, i) => row[n] / row[i]);
-    let changed = false;
+    V = G.map((row, i) => row[size] / row[i]);
+    let changed = settle(of, V, term);
     valves.forEach((d) => {
       const next = V[term(d, "anode")] - V[term(d, "cathode")] > (d.type === "led" ? 2 : d.type === "cc" ? 0.4 : 0.7) + (d.type === "npn" ? d.on ? 1e-4 : 0 : d.on ? -1e-3 : 0);
       if (next !== d.on) {
@@ -181,6 +275,12 @@ var WEIGHT = {
   switch2: 4,
   button: 4,
   motor: 4,
+  zener: 4,
+  fuse: 2,
+  transformer: 7,
+  gate: 6,
+  seg7: 6,
+  ne555: 10,
   pot: 4,
   ldr: 4,
   inter: 6,
@@ -191,7 +291,7 @@ var WEIGHT = {
   cu: 7,
   arduino: 10
 };
-var TOGGLES = ["switch", "switch2", "button", "inter"];
+var TOGGLES = ["switch", "switch2", "button", "inter", "ne555"];
 function measure() {
   const of = (t) => state.placed.filter((c) => c.type === t);
   const run = () => [1, -1].map((p) => solve(true, null, null, 1e3, p));
@@ -200,6 +300,17 @@ function measure() {
   const across = (V, c, a, b) => V[allNodes.findIndex((n) => n.component === c && n.role === a)] - V[allNodes.findIndex((n) => n.component === c && n.role === b)];
   of("inverter").forEach((c) => c.running = PQ.reduce((t, V) => t + across(V, c, "plus", "minus") / 2, 0) > 7);
   PQ = run();
+  const dc = (c, a, b) => (across(PQ[0], c, a, b) + across(PQ[1], c, a, b)) / 2;
+  const ac = (c, a, b) => (across(PQ[0], c, a, b) - across(PQ[1], c, a, b)) / 2;
+  for (let k = 0; k < 3; k++) {
+    latch(of, dc, ac);
+    of("ne555").forEach((c) => c.q = !!c.closed && dc(c, "vcc", "gnd") >= 4 && dc(c, "rst", "gnd") >= 0.7);
+    of("motor").forEach((c) => {
+      const v = dc(c, "a", "b");
+      c.w = Math.abs(v) > 1 ? (v - Math.sign(v) * MOTOR.R * MOTOR.Tf / MOTOR.K) / MOTOR.K : 0;
+    });
+    PQ = run();
+  }
   const mean = (c, a, b, f) => PQ.reduce((t, V) => t + f(across(V, c, a, b)) / 2, 0);
   const rms = (c, a = "a", b = "b") => Math.sqrt(mean(c, a, b, (v) => v * v));
   const loads = /* @__PURE__ */ new Map(), problems = /* @__PURE__ */ new Set();
@@ -219,6 +330,7 @@ function measure() {
       x = rms(c);
       if (x < 89) x = 0;
     }
+    if (c.type === "seg7") x = SEGS.filter((s) => mean(c, s, "com", (v) => v) > 1.9).length;
     if (c.type === "motor") {
       x = rms(c);
       if (x < 1) x = 0;
@@ -240,7 +352,7 @@ function measure() {
 }
 var differs = (a, b) => [...a.loads].some(([c, x]) => b.loads.has(c) && Math.abs(x - b.loads.get(c)) > 0.1 * Math.max(x, b.loads.get(c)));
 function evaluate() {
-  const placed = state.placed, saved = placed.map((c) => [c, c.closed, c.on, c.running]);
+  const placed = state.placed, saved = placed.map((c) => [c, c.closed, c.on, c.running, c.live, c.out, c.q, c.w]);
   const toggles = placed.filter((c) => TOGGLES.includes(c.type)).slice(0, 6);
   const proven = /* @__PURE__ */ new Set(), problems = /* @__PURE__ */ new Set();
   try {
@@ -272,7 +384,7 @@ function evaluate() {
     }
   } finally {
     state.placed = placed;
-    saved.forEach(([c, closed, on, running]) => Object.assign(c, { closed, on, running }));
+    saved.forEach(([c, closed, on, running, live, out, q, w]) => Object.assign(c, { closed, on, running, live, out, q, w }));
   }
   const count = {};
   proven.forEach((c) => count[c.type] = Math.min(3, (count[c.type] || 0) + 1));
@@ -294,6 +406,8 @@ function load({ parts, wires }) {
       closed: !!p.closed,
       on: p.type === "arduino" ? !!p.on : void 0,
       v: 0,
+      d: [],
+      mode: Math.max(0, Math.floor(+p.mode) || 0) % (p.type === "transformer" ? 3 : 6),
       volt: Math.min(12, Math.max(0, +p.volt || 9)),
       ohm: Math.max(1, +p.ohm || 220),
       turn: Math.min(1, Math.max(0, +p.turn || 0)),

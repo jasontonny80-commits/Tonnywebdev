@@ -10,7 +10,7 @@ function load({ parts, wires }) {
   if (!Array.isArray(parts) || !Array.isArray(wires) || parts.length > 40 || wires.length > 120) throw new Error('Build is too large to score.');
   allNodes.length = 0; sim.probes = []; sim.pwmT = 0;
   state.placed = parts.map(p => {
-    const c = { type: String(p.type), closed: !!p.closed, on: p.type === 'arduino' ? !!p.on : undefined, v: 0,
+    const c = { type: String(p.type), closed: !!p.closed, on: p.type === 'arduino' ? !!p.on : undefined, v: 0, d: [], mode: Math.max(0, Math.floor(+p.mode) || 0) % (p.type === 'transformer' ? 3 : 6),
       volt: Math.min(12, Math.max(0, +p.volt || 9)), ohm: Math.max(1, +p.ohm || 220),
       turn: Math.min(1, Math.max(0, +p.turn || 0)), sun: Math.min(1, Math.max(0, +p.sun || 0)),
       sw: Array.isArray(p.sw) ? p.sw.map(Boolean) : [], modes: p.modes || {}, out: p.out || {} };

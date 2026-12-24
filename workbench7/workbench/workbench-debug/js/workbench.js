@@ -8,6 +8,7 @@ import { label } from './parts/helpers.js';
 import { allNodes, sim, state } from './state.js';
 import { pads } from './table.js';
 import { log } from './ui.js';
+import { getPending } from './valuePicker.js';
 
 // ==================== Ghost trail for wire ====================
 let wireGhost = null;
@@ -34,8 +35,40 @@ export function placeComponent(type, pos) {
   else if (extra[type]) built = extra[type]();
   else return;
   built.kind = type;
-  if (type === 'battery') { built.volt = +document.getElementById('volt').value; skinBattery(built); }
-  if (type === 'resistor') { built.ohm = +document.getElementById('ohm').value; label(built.group, built.ohm < 1000 ? built.ohm + 'Ω' : built.ohm / 1000 + 'k', 0, 0.55, 0); }
+  const vals = getPending(type);
+  if (type === 'battery') {
+    built.volt = vals.volt != null ? vals.volt : 9;
+    skinBattery(built);
+  }
+  if (type === 'resistor') {
+    built.ohm = vals.ohm != null ? vals.ohm : 220;
+    label(built.group, built.ohm < 1000 ? built.ohm + 'Ω' : built.ohm / 1000 + 'k', 0, 0.55, 0);
+  }
+  if (type === 'cap') {
+    built.uf = vals.uf != null ? vals.uf : 4700;
+    built.farad = built.uf * 1e-6;
+    label(built.group, built.uf >= 1000 ? (built.uf / 1000) + 'mF' : built.uf + 'µF', 0, 0.55, 0);
+  }
+  if (type === 'fuse') {
+    built.amp = vals.amp != null ? vals.amp : 0.5;
+    built.blown = false;
+    built.heat = 0;
+    label(built.group, built.amp + 'A', 0, 0.4, 0);
+  }
+  if (type === 'transformer') {
+    built.primary = vals.primary != null ? vals.primary : 100;
+    built.secondary = vals.secondary != null ? vals.secondary : 20;
+    // turns ratio Ns/Np used by the solver
+    built.ratio = built.secondary / built.primary;
+    label(built.group, `${built.primary}:${built.secondary}`, 0, 1.2, 0);
+  }
+  if (type === 'pot') {
+    built.ohm = vals.ohm != null ? vals.ohm : 10000;
+  }
+  if (type === 'zener') {
+    built.vz = vals.vz != null ? vals.vz : 5.1;
+    label(built.group, built.vz + 'V', 0, 0.4, 0);
+  }
   if (type === 'led') { built.dome.material.color.setHex(sim.bulbColor); built.light.color.setHex(sim.bulbColor); }
 
   const body = built.dome || built.group.getObjectByProperty('isMesh', true);

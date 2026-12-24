@@ -1,6 +1,8 @@
 // Circuit solver (nodal analysis), simulation step and wire colouring.
 import { runBoards } from './arduino.js';
 import { leversUpdate, links } from './parts/extras.js';
+import { MOTOR, RATIOS, settle, stamp } from './parts/advanced-core.js';
+import { spinMotor, update } from './parts/advanced.js';
 import { allNodes, sim, state, termOf } from './state.js';
 import { setStatus } from './ui.js';
 
@@ -19,6 +21,7 @@ export function simulate(dt) {
   sim.acVolts = mix((p,q) => (p-q)/2);   // AC part
   const across = (V, c, a, b) => V[allNodes.indexOf(termOf(c,a))] - V[allNodes.indexOf(termOf(c,b))];
   const of = t => state.placed.filter(c => c.type === t);
+  update(of, across, sim, dt);
   of('npn').forEach(c => { c.ring.visible = !!c.on; });     // ring lights while the transistor conducts
   let short = of('battery').some(b => (b.volt || 9) - across(sim.volts,b,'plus','minus') > 1);
   of('inverter').forEach(c => {
@@ -55,9 +58,11 @@ export function simulate(dt) {
   });
   of('acbulb').forEach(c => show(c, Math.min(1, (across(sim.acVolts,c,'a','b')/230)**2)));
   of('motor').forEach(m => {
-    const dcV = across(sim.volts,m,'a','b'), acV = Math.abs(across(sim.acVolts,m,'a','b'));
-    if (!short && acV > 1) { m.fan.rotation.y = Math.sin(performance.now() / 15) * 0.08; over ||= acV > 20; }
-    if (!short && Math.abs(dcV) > 1) { m.fan.rotation.y += Math.sign(dcV) * Math.min(30, Math.abs(dcV) * 2.5) * dt; spinning++; speeds.push(Math.abs(dcV).toFixed(1) + 'V'); }
+    const dcV = short ? 0 : across(sim.volts,m,'a','b'), acV = Math.abs(across(sim.acVolts,m,'a','b'));
+    const w = spinMotor(m, dcV, Math.min(dt, 0.05));
+    m.fan.rotation.y += w / 50 * Math.min(dt, 0.05);   // drawn 50x slower than real
+    if (!short && acV > 1) { m.fan.rotation.y += Math.sin(performance.now() / 15) * 0.02; over ||= acV > 20; }
+    if (Math.abs(w) > 5) { spinning++; speeds.push(Math.round(Math.abs(w) * 9.549 / 100) * 100 + ' rpm'); }
   });
   of('buzzer').forEach(c => {
     c.sounding = !short && across(sim.volts,c,'a','b') > 3;
@@ -85,7 +90,7 @@ export function colorWires() {
     while (grew) {
       grew = false;
       state.wires.forEach(w => { if (join(w.a, w.b) || join(w.b, w.a)) grew = true; });
-      state.placed.filter(c => /switch|inter|button/.test(c.type) && c.type !== 'inverter').forEach(c => {
+      state.placed.filter(c => /switch|inter|button|fuse/.test(c.type) && c.type !== 'inverter').forEach(c => {
         const t = allNodes.filter(n => n.component === c);
         t.forEach(a => t.forEach(b => { if (join(a, b)) grew = true; }));
       });
@@ -123,23 +128,40 @@ export function colorWires() {
 
 // Nodal analysis: returns the voltage at every terminal
 export function solve(powered, testA, testB, dt, phase = 1) {
-  const n = allNodes.length, id = x => allNodes.indexOf(x);
+  const tx = state.placed.filter(c => c.type === 'transformer');
+  const n = allNodes.length, size = n + tx.length, id = x => allNodes.indexOf(x);
   const term = (c, role) => id(allNodes.find(q => q.component === c && q.role === role));
   const of = t => state.placed.filter(c => c.type === t);
   const valves = powered ? [...of('led'), ...of('diode'), ...of('npn'), ...of('cc')] : [];
   valves.forEach(d => d.on ??= d.type !== 'npn');
   let V = [];
   for (let pass = 0; pass < 20; pass++) {
-    const G = [...Array(n)].map((_, i) => { const row = Array(n+1).fill(0); row[i] = 1e-9; return row; });
+    const G = [...Array(size)].map((_, i) => { const row = Array(size+1).fill(0); row[i] = 1e-9; return row; });
     const R = (a,b,r) => { const g = 1/r; G[a][a]+=g; G[b][b]+=g; G[a][b]-=g; G[b][a]-=g; };
-    const I = (into,out,i) => { G[into][n]+=i; G[out][n]-=i; };
+    const I = (into,out,i) => { G[into][size]+=i; G[out][size]-=i; };
     state.wires.forEach(w => R(id(w.a), id(w.b), 0.01));
     state.placed.forEach(c => links(c).forEach(([a,b]) => R(term(c,a), term(c,b), 0.01)));
     of('resistor').forEach(c => R(term(c,'a'), term(c,'b'), c.ohm || 220));
-    of('motor').forEach(c => R(term(c,'a'), term(c,'b'), 60));
+    of('motor').forEach(c => { const a = term(c,'a'), b = term(c,'b'); R(a,b,MOTOR.R); if (powered) I(a,b,MOTOR.K*(c.w || 0)/MOTOR.R); });
+    stamp(of, R, I, term);
+    // ideal transformer (winding loss), coupled only while the primary sees AC
+    tx.forEach((c, k) => {
+      const [p1,p2,s1,s2] = ['p1','p2','s1','s2'].map(r => term(c,r)), j = n + k;
+      // prefer explicit turns ratio; fall back to legacy mode presets
+      const N = c.ratio != null ? c.ratio : (c.primary && c.secondary ? c.secondary / c.primary : RATIOS[c.mode || 0][1]);
+      if (!c.live) { R(p1,p2,500); G[j][j] = 1; return; }
+      R(p1,p2,2000);
+      G[s1][j] += 1; G[s2][j] -= 1; G[p1][j] -= N; G[p2][j] += N;
+      G[j][s1] += 1; G[j][s2] -= 1; G[j][p1] -= N; G[j][p2] += N; G[j][j] -= 1;
+    });
     if (powered) {
       of('battery').forEach(c => { const p = term(c,'plus'), m = term(c,'minus'); R(p,m,1); I(p,m,c.volt || 9); });
-      of('cap').forEach(c => { const a = term(c,'anode'), k = term(c,'cathode'), g = 0.0047/dt; R(a,k,1/g); I(a,k,g*c.v); });
+      of('cap').forEach(c => {
+        const a = term(c,'anode'), k = term(c,'cathode');
+        const C = c.farad != null ? c.farad : (c.uf != null ? c.uf * 1e-6 : 0.0047);
+        const g = C / dt;
+        R(a, k, 1 / g); I(a, k, g * (c.v || 0));
+      });
     }
     const drop = d => d.type === 'led' ? 2 : d.type === 'cc' ? 0.4 : 0.7;
     valves.forEach(d => { if (d.on) { const a = term(d,'anode'), k = term(d,'cathode'); const rd = d.type === 'cc' ? 0.3 : 10; R(a,k,rd); I(a,k,drop(d)/rd); if (d.type === 'npn') R(term(d,'coll'), k, 5); } });
@@ -163,7 +185,7 @@ export function solve(powered, testA, testB, dt, phase = 1) {
         else src('d'+p, 0, 1e6);
       }
     });
-    of('pot').forEach(c => { R(term(c,'a'), term(c,'w'), 10000*c.turn + 1); R(term(c,'w'), term(c,'b'), 10000*(1-c.turn) + 1); });
+    of('pot').forEach(c => { const r = c.ohm || 10000; R(term(c,'a'), term(c,'w'), r*c.turn + 1); R(term(c,'w'), term(c,'b'), r*(1-c.turn) + 1); });
     of('cc').forEach(c => {
       R(term(c,'pvm'), term(c,'bm'), 0.01); R(term(c,'bm'), term(c,'lm'), 0.01);
       if (c.loadOn !== false) R(term(c,'cathode'), term(c,'lp'), 0.05);
@@ -176,12 +198,12 @@ export function solve(powered, testA, testB, dt, phase = 1) {
     of('buzzer').forEach(c => R(term(c,'a'), term(c,'b'), 200));
     of('ldr').forEach(c => R(term(c,'a'), term(c,'b'), c.closed ? 100000 : 500));
     if (testA) I(id(testA), id(testB), 1);
-    for (let c = 0; c < n; c++) for (let r = 0; r < n; r++) if (r !== c && G[r][c]) {
+    for (let c = 0; c < size; c++) for (let r = 0; r < size; r++) if (r !== c && G[r][c]) {
       const f = G[r][c]/G[c][c];
-      for (let k = c; k <= n; k++) G[r][k] -= f*G[c][k];
+      for (let k = c; k <= size; k++) G[r][k] -= f*G[c][k];
     }
-    V = G.map((row,i) => row[n]/row[i]);
-    let changed = false;
+    V = G.map((row,i) => row[size]/row[i]);
+    let changed = settle(of, V, term);
     valves.forEach(d => {
       const next = V[term(d,'anode')] - V[term(d,'cathode')] > (d.type === 'led' ? 2 : d.type === 'cc' ? 0.4 : 0.7) + (d.type === 'npn' ? (d.on ? 0.0001 : 0) : d.on ? -0.001 : 0);
       if (next !== d.on) { d.on = next; changed = true; }
