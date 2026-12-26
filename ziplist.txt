@@ -1,1 +1,1 @@
-workbench7/workbench/workbench-debug.zip
+archers/island-archers-pwa.zip
