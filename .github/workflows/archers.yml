@@ -1,0 +1,35 @@
+name: Unpack archers zip
+
+on:
+  push:
+    branches: [main]
+    paths: ['archers/*.zip']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Unzip into archers/ and delete the zip
+        run: |
+          shopt -s nullglob
+          for zip in archers/*.zip; do
+            unzip -o "$zip" -d archers
+            rm "$zip"
+          done
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A archers
+          git diff --cached --quiet && exit 0
+          git commit -m "Unpack archers zip"
+          git push
