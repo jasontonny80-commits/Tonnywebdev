@@ -174,14 +174,46 @@ function paint(){
 const man=(X,Y,dir,hp)=>({X,Y,dir,hp,max:hp,pose:{...POSES.idle},st:'idle',a:-.2,draw:0,wait:2+Math.random()*2,hurt:0,cool:0,dead:0,stuck:[]});
 const PACE=.4;
 let AC, muted=false, on={helmet:0,shield:0}, run={}, floors=[], helm=false, fan=[0];
-function sfx(n){
-  if(!AC||muted) return;
-  const [a,b,d,type,v]={shoot:[420,90,.14,'triangle',.3],hit:[160,50,.15,'square',.2],crack:[220,40,.12,'sawtooth',.25],boom:[110,25,.6,'sawtooth',.5],
-    ping:[1400,900,.2,'sine',.2],drink:[400,1100,.25,'sine',.25],coin:[1000,1500,.1,'square',.08],win:[520,1040,.6,'triangle',.3],lose:[300,70,.8,'triangle',.3]}[n];
-  const t=AC.currentTime, o=AC.createOscillator(), g=AC.createGain();
+const played={};
+function tone(type,a,b,d,v,at=0){
+  const t=AC.currentTime+at, o=AC.createOscillator(), g=AC.createGain();
   o.type=type; o.frequency.setValueAtTime(a,t); o.frequency.exponentialRampToValueAtTime(b,t+d);
+  g.gain.setValueAtTime(.001,t); g.gain.linearRampToValueAtTime(v,t+.006); g.gain.exponentialRampToValueAtTime(.001,t+d);
+  o.connect(g).connect(AC.destination); o.start(t); o.stop(t+d+.02);
+}
+let hiss;
+function noise(type,a,b,d,v,at=0){
+  if(!hiss){ hiss=AC.createBuffer(1,AC.sampleRate,AC.sampleRate); const q=hiss.getChannelData(0); for(let i=0;i<q.length;i++) q[i]=Math.random()*2-1; }
+  const t=AC.currentTime+at, o=AC.createBufferSource(), fl=AC.createBiquadFilter(), g=AC.createGain();
+  o.buffer=hiss; o.loop=true; fl.type=type; fl.frequency.setValueAtTime(a,t); fl.frequency.exponentialRampToValueAtTime(b,t+d);
   g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(.001,t+d);
-  o.connect(g).connect(AC.destination); o.start(t); o.stop(t+d);
+  o.connect(fl).connect(g).connect(AC.destination); o.start(t); o.stop(t+d+.02);
+}
+const SOUNDS={
+  draw(){ for(let i=0;i<6;i++) noise('bandpass',500+i*90,600+i*90,.04,.25,i*.05); },
+  shoot(){ tone('triangle',240,80,.18,.4); noise('bandpass',3000,600,.25,.25,.02); },
+  hit(){ tone('sine',160,45,.18,.6); noise('lowpass',900,150,.12,.5); },
+  head(){ tone('square',300,60,.12,.25); noise('highpass',2500,1200,.08,.4); tone('sine',120,40,.25,.6,.03); },
+  die(){ tone('sawtooth',220,70,.6,.18); tone('sine',90,35,.25,.6,.65); noise('lowpass',500,80,.3,.4,.65); },
+  thunk(){ tone('sine',220,90,.09,.35); noise('lowpass',1400,300,.06,.3); },
+  crack(){ for(let i=0;i<4;i++) noise('bandpass',1800-i*350,500,.07,.55,i*.035); tone('triangle',190,60,.15,.4); },
+  knock(){ tone('triangle',150,80,.1,.3); noise('lowpass',700,200,.07,.25); },
+  boom(){ noise('lowpass',2500,60,.9,.9); tone('sine',110,28,.8,.8); noise('highpass',3000,1500,.15,.3); },
+  clang(){ for(const q of [620,1480,2350]) tone('square',q,q*.98,.3,.09); noise('highpass',4000,3000,.04,.3); },
+  bubble(){ tone('sine',300,900,.12,.4); tone('sine',700,250,.2,.25,.08); },
+  clash(){ for(const q of [2100,3300]) tone('triangle',q,q*.9,.22,.2); noise('highpass',5000,3000,.08,.45); },
+  glass(){ noise('highpass',5000,2500,.2,.45); for(let i=0;i<5;i++) tone('sine',2400+Math.random()*2200,2000,.09,.12,i*.03); },
+  heal(){ SOUNDS.glass(); [523,659,784].forEach((q,i)=>tone('sine',q,q,.18,.25,.12+i*.08)); },
+  zap(){ SOUNDS.glass(); tone('sawtooth',150,1200,.35,.15,.1); },
+  gear(){ tone('triangle',330,660,.15,.3); tone('triangle',495,990,.2,.25,.1); },
+  buy(){ noise('highpass',6000,4000,.06,.3); tone('square',1200,1200,.08,.1,.05); tone('square',1600,1600,.2,.1,.13); },
+  coin(){ tone('square',988,988,.06,.08); tone('square',1319,1319,.14,.08,.06); },
+  win(){ [523,659,784,1047].forEach((q,i)=>tone('triangle',q,q,i<3?.18:.6,.35,i*.14)); },
+  lose(){ [392,330,262,196].forEach((q,i)=>tone('triangle',q,q*.96,i<3?.25:.8,.35,i*.22)); }
+};
+function sfx(n){
+  if(!AC||muted||performance.now()-(played[n]||0)<60) return;
+  played[n]=performance.now(); SOUNDS[n]();
 }
 addEventListener('pointerdown',()=>{ const A=window.AudioContext||window.webkitAudioContext; if(A){ AC=AC||new A(); AC.resume(); } });
 const power=()=>V*(.6+.4*hero.arm/100);
@@ -194,7 +226,7 @@ function shop(){
   $('shop').replaceChildren(...Object.entries(SHOP).map(([k,[name,cost,n]])=>{
     const b=document.createElement('button');
     b.innerHTML=`${svg(k)}<span>${name}<small>+${n}, have ${inv[k]}</small></span><em>${svg('coins')} ${cost}</em>`; b.disabled=coins<cost;
-    b.onclick=()=>{ coins-=cost; inv[k]+=n; save(); shop(); bank(); };
+    b.onclick=()=>{ coins-=cost; inv[k]+=n; sfx('buy'); save(); shop(); bank(); };
     return b;
   }));
 }
@@ -248,12 +280,12 @@ function boxes(dt){
     let top=null;
     for(const q of floors) if(Math.abs(k.x-q.x)<95&&py+31<=q.y+3&&k.y+31>=q.y) top=q.y;
     for(const q of done) if(Math.abs(k.x-q.x)<54&&py+62<=q.y+6&&k.y+62>=q.y) top=q.y-31;
-    if(top!==null){ k.y=top-31; k.vy=0; k.w=0; k.vx*=Math.pow(.02,dt); k.rot+=(Math.round(k.rot/1.5708)*1.5708-k.rot)*Math.min(1,dt*12); }
+    if(top!==null){ if(k.vy>120) sfx('knock'); k.y=top-31; k.vy=0; k.w=0; k.vx*=Math.pow(.02,dt); k.rot+=(Math.round(k.rot/1.5708)*1.5708-k.rot)*Math.min(1,dt*12); }
     if(k.y>WH+100) k.hp=0;
     done.push(k);
   }
 }
-function deflect(r){ r.dud=true; r.x-=Math.cos(r.rot)*LEN/2; r.y-=Math.sin(r.rot)*LEN/2; r.vx*=-.15; r.vy=-60; sfx('ping'); }
+function deflect(r,snd){ r.dud=true; r.x-=Math.cos(r.rot)*LEN/2; r.y-=Math.sin(r.rot)*LEN/2; r.vx*=-.15; r.vy=-60; sfx(snd); }
 function lodge(m,r){
   let X=360+(r.x-m.X)/(S*m.dir), Y=570+(r.y-m.Y)/S, a=Math.atan2(Math.sin(r.rot),Math.cos(r.rot)*m.dir);
   const legs=[375-(Y-385)*.65,375+(Y-385)*.5];
@@ -266,6 +298,21 @@ function lodge(m,r){
 function lodged(m,t){
   const draw=up=>m.stuck.filter(q=>q.up===up).forEach(q=>part(()=>{ x.translate(q.X,q.Y); x.rotate(q.a); x.scale(1/S,1/S); const entry=new Path2D(); entry.rect(-260,-30,260,60); part(()=>{ x.clip(entry); x.translate(55,0); arrowArt(q.c); }); dot(-1,0,4,'#7a0f0f'); }));
   part(()=>{ x.translate(0,p.sag*.6); draw(false); }); x.translate(0,(m.hp?Math.sin(t/450)*4:0)+p.sag); turn(375,385,p.lean); draw(true);
+}
+function solve(m,tx,ty,T){
+  let a=m.a, vx, vy, sx, sy;
+  for(let i=0;i<5;i++){ const n=nock(m,a+.145); sx=n.x+m.dir*LEN*Math.cos(a); sy=n.y+LEN*Math.sin(a);
+    vx=(tx-sx)/T; vy=(ty-sy)/T-G*T/2; a=Math.atan2(vy,Math.abs(vx)); }
+  let blocked=false;
+  for(let u=0;u<T;u+=.02) if(crates.some(k=>k.hp&&Math.abs(sx+vx*u-k.x)<36&&Math.abs(sy+vy*u+G*u*u/2-k.y)<36)) blocked=true;
+  return {vx,vy,a,blocked};
+}
+function plan(m){
+  const good=Math.random()<Math.min(.85,.4+level*.04), head=Math.random()<Math.min(.15,.03+level*.01);
+  const short=Math.random()<.5;
+  const tx=hero.X+(good?(head?18*S:0):short?110+Math.random()*100:0);
+  const ty=hero.Y-(good?(head?358*S:100):short?20:270+Math.random()*90), T=1.5/Math.sqrt(Z);
+  return {tx,ty,T:[1,1.3,1.6,.75].map(k=>T*k).find(t=>!solve(m,tx,ty,t).blocked)||T};
 }
 function shoot(m,vx,vy,spread=0){
   const base=Math.atan2(vy,vx), a=base+spread, v=Math.hypot(vx,vy);
@@ -289,10 +336,10 @@ function hurt(m,dmg,label){
   if(!m.hp) return;
   m.hp=Math.max(0,m.hp-dmg); m.hurt=.45;
   texts.push({x:m.X,y:m.Y-240,t:1,s:label+'-'+dmg});
-  sfx('hit'); if(m!==hero&&!m.hp){ score+=100; run.kills++; }
+  sfx(!m.hp?'die':label.startsWith('Head')?'head':'hit'); if(m!==hero&&!m.hp){ score+=100; run.kills++; }
 }
 function hit(m,head){
-  let dmg=m===hero?(head?30:15):(head?70:34);
+  let dmg=head?m.hp:m===hero?15:34;
   if(m!==hero) score+=head?50:20;
   hurt(m,dmg,head?'Headshot! ':'');
 }
@@ -304,9 +351,9 @@ function touch(o,who){
   o.off=o.type==='bomb'?7:9;
   if(o.type==='power'){
     if(who===hero) hero.arm=Math.min(100,hero.arm+35);
-    texts.push({x:o.x,y:o.y,t:1,s:'Arm power!'}); burst(o.x,o.y,'#ffd23a',20); sfx('drink'); return;
+    texts.push({x:o.x,y:o.y,t:1,s:'Arm power!'}); burst(o.x,o.y,'#ffd23a',20); sfx('zap'); return;
   }
-  sfx(o.type==='bomb'?'boom':'drink');
+  sfx(o.type==='bomb'?'boom':'heal');
   if(o.type==='bottle'){
     const gain=Math.min(30,who.max-who.hp); who.hp+=gain;
     texts.push({x:o.x,y:o.y,t:1,s:'+'+gain+' HP'}); burst(o.x,o.y,'#4ede6a',20);
@@ -331,13 +378,12 @@ function update(dt){
     m.hurt-=dt; if(!m.hp) m.dead+=dt;
     if(m===hero||!m.hp||!hero.hp) continue;
     m.wait-=dt; m.cool-=dt; m.draw=m.wait<.9;
-    const o=origin(m), T=1.5/Math.sqrt(Z);
-    const vx=(hero.X-o.x)/T, vy=(hero.Y-110-o.y)/T-G*T/2;
-    if(m.draw) m.a=Math.atan2(vy,-vx);
+    if(!m.draw) continue;
+    if(!m.aimAt){ m.aimAt=plan(m); sfx('draw'); }
+    const q=solve(m,m.aimAt.tx,m.aimAt.ty,m.aimAt.T); m.a=q.a;
     if(m.wait<=0){
-      const err=Math.max(30,160-level*14);
-      sfx('shoot'); shoot(m,vx+(Math.random()-.5)*err,vy+(Math.random()-.5)*err);
-      m.wait=Math.max(1.8,4-level*.2)+Math.random()*1.5;
+      sfx('shoot'); shoot(m,q.vx,q.vy); m.aimAt=null;
+      m.wait=Math.max(1.6,3.6-level*.2)+Math.random()*1.2;
     }
   }
   for(const o of items){ o.off-=dt; o.y=WH*.42+Math.sin(clock*(o.type==='bomb'?1.3:.9)+o.ph)*WH*.25; }
@@ -352,16 +398,16 @@ function update(dt){
       for(const k of crates) if(k.hp&&r.life>0&&Math.abs(r.x-k.x)<33&&Math.abs(r.y-k.y)<33){ shatter(k,r.vx); r.life=0; }
       for(const m of r.from===hero?foes:[hero]){
         if(!m.hp||r.life<=0||r.dud) continue;
-        if(m===hero&&on.shield>0&&Math.hypot(r.x-m.X-10,r.y-m.Y+115)<150){ deflect(r); continue; }
+        if(m===hero&&on.shield>0&&Math.hypot(r.x-m.X-10,r.y-m.Y+115)<150){ deflect(r,'bubble'); continue; }
         const head=Math.hypot(r.x-(m.X+m.dir*18*S),r.y-(m.Y-358*S))<26;
-        if(head||(Math.abs(r.x-m.X)<32&&r.y>m.Y-170&&r.y<m.Y)){ if(head&&m===hero&&on.helmet>0) deflect(r); else { hit(m,head); lodge(m,r); r.life=0; } }
+        if(head||(Math.abs(r.x-m.X)<32&&r.y>m.Y-170&&r.y<m.Y)){ if(head&&m===hero&&on.helmet>0) deflect(r,'clang'); else { hit(m,head); lodge(m,r); r.life=0; } }
       }
-      for(const m of [hero,...foes]) if(r.vy>0&&Math.abs(r.x-m.X)<140&&r.y>=m.Y&&r.y-r.vy*h<m.Y){ r.stuck=true; r.life=4; }
+      for(const m of [hero,...foes]) if(r.vy>0&&Math.abs(r.x-m.X)<140&&r.y>=m.Y&&r.y-r.vy*h<m.Y){ r.stuck=true; r.life=4; sfx('thunk'); }
     }
     for(const a of arrows) for(const b of arrows)
       if(a.from===hero&&b.from!==hero&&!a.dud&&!b.dud&&!a.stuck&&!b.stuck&&a.life>0&&b.life>0&&Math.hypot(a.x-b.x,a.y-b.y)<34){
         for(const r of [a,b]){ r.dud=true; r.vx*=-.25; r.vy=-150; r.x-=Math.cos(r.rot)*LEN/2; r.y-=Math.sin(r.rot)*LEN/2; }
-        burst(a.x,a.y,'#fff',18); score+=30; sfx('ping'); texts.push({x:a.x,y:a.y,t:1,s:'Clash!'});
+        burst(a.x,a.y,'#fff',18); score+=30; sfx('clash'); texts.push({x:a.x,y:a.y,t:1,s:'Clash!'});
       }
   }
   arrows=arrows.filter(r=>r.life>0&&r.y<WH+50&&r.x>-100&&r.x<WW+100);
@@ -505,7 +551,7 @@ function fit(){
 }
 addEventListener('resize',fit);
 const pt=e=>{ const a=turned?e.clientY:e.clientX, b=turned?innerWidth-e.clientX:e.clientY, r=c.width/W; return {x:(a*r-OX)/K,y:(b*r-OY)/K}; };
-c.onpointerdown=e=>{ if(running&&!intro&&hero.hp){ drag=pt(e); pow=0; c.setPointerCapture(e.pointerId); } };
+c.onpointerdown=e=>{ if(running&&!intro&&hero.hp){ drag=pt(e); pow=0; sfx('draw'); c.setPointerCapture(e.pointerId); } };
 c.onpointermove=e=>{ if(!drag) return; const q=pt(e), dx=drag.x-q.x, dy=drag.y-q.y;
   pow=Math.min(260,Math.hypot(dx,dy)); if(pow>5) aim=Math.max(-1.4,Math.min(1.2,Math.atan2(dy,dx))); };
 c.onpointerup=()=>{ if(drag&&pow>30) fire(); drag=null; };
@@ -518,7 +564,7 @@ onkeydown=e=>{
 };
 $('play').onclick=()=>{ $('play').blur(); if($('play').textContent!=='Resume') start(); else { $('menu').hidden=true; $('use').hidden=false; running=true; } };
 $('back').onclick=home;
-document.querySelectorAll('#use button').forEach(b=>b.onclick=()=>{ const g=b.dataset.g; if(running&&inv[g]&&!on[g]){ inv[g]--; on[g]=20; run.used++; save(); sfx('ping'); } b.blur(); });
+document.querySelectorAll('#use button').forEach(b=>b.onclick=()=>{ const g=b.dataset.g; if(running&&inv[g]&&!on[g]){ inv[g]--; on[g]=20; run.used++; save(); sfx('gear'); } b.blur(); });
 $('mute').onclick=()=>{ muted=!muted; $('mute').textContent=muted?'Sound off':'Sound on'; };
 $('pause').onclick=()=>{ if(running) end('Paused','Resume, or go to the menu.','Resume'); };
 document.onvisibilitychange=()=>{ if(document.hidden&&running) $('pause').onclick(); };
